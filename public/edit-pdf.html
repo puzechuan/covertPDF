@@ -113,6 +113,18 @@
   .status.error { color: var(--danger); }
   .status.success { color: var(--ok); }
   .tip { color: #9ca3af; font-size: 12px; }
+  /* 用浏览器菜单直接打印时兜底：去掉界面，只留当前页；整份文档打印走工具栏的「打印」按钮。 */
+  @media print {
+    @page { margin: 0; }
+    .topbar, .toolbar, .sidebar, .status { display: none !important; }
+    html, body { height: auto; }
+    body { background: #fff; display: block; }
+    .main { display: block; }
+    .workspace { overflow: visible; }
+    .stage-wrap { padding: 0; min-width: 0; width: auto; }
+    .stage { box-shadow: none; margin: 0; overflow: hidden; }
+    .stage canvas { width: 99.8% !important; height: auto !important; }
+  }
   @media (max-width: 720px) {
     .sidebar { flex-basis: 108px; padding: 8px; }
     .group.right { margin-left: 0; }
@@ -128,6 +140,7 @@
   <div class="top-actions">
     <label class="btn" for="fileInput">打开 PDF</label>
     <input id="fileInput" type="file" accept=".pdf,application/pdf" hidden>
+    <button type="button" class="btn" id="printBtn" disabled title="按打印对话框输出，也可在打印机里选择「另存为 PDF」">打印</button>
     <button type="button" class="btn primary" id="exportBtn" disabled>导出 PDF</button>
     <span data-user-menu></span>
   </div>
@@ -198,7 +211,7 @@
   </section>
 </div>
 
-<div class="status" id="status">提示：选择工具后在页面上拖拽或点击即可标注；导出会把标注合成到页面中，文字将不再可选。</div>
+<div class="status" id="status">提示：选择工具后在页面上拖拽或点击即可标注；「打印」或「导出」会把标注合成进页面，文字将不再可选。</div>
 
 <script src="/vendor/pdf.min.js"></script>
 <script src="/vendor/pdf-lib.min.js"></script>
@@ -215,6 +228,7 @@
 
   var fileInput = document.getElementById('fileInput');
   var exportBtn = document.getElementById('exportBtn');
+  var printBtn = document.getElementById('printBtn');
   var toolGroup = document.getElementById('toolGroup');
   var colorPicker = document.getElementById('colorPicker');
   var sizeRange = document.getElementById('sizeRange');
@@ -257,7 +271,8 @@
     replaceTarget: null,
     selection: null,
     colorTouched: false,
-    committing: false
+    committing: false,
+    printing: false
   };
 
   function setStatus(text, kind) {
@@ -283,6 +298,7 @@
     pageLabel.textContent = n ? (state.current + 1) + ' / ' + n : '0 / 0';
     zoomLabel.textContent = Math.round(state.scale * 100) + '%';
     exportBtn.disabled = n === 0;
+    printBtn.disabled = n === 0 || state.printing;
     undoBtn.disabled = clearBtn.disabled = delPageBtn.disabled = n === 0;
     prevBtn.disabled = n === 0 || state.current === 0;
     nextBtn.disabled = n === 0 || state.current === n - 1;
@@ -983,6 +999,122 @@
     await writable.close();
   }
 
+  // ---------- 打印 ----------
+  // 思路：先把每一页（含标注）渲染成图片，再写进一个隐藏 iframe 交给浏览器打印。
+  // 这样打印结果与当前缩放、窗口大小无关，整份文档一次打完；不支持的浏览器会走
+  // 系统打印对话框，"另存为 PDF" 也是同一条路径。
+  var PRINT_SCALE = 2.08;   // 72dpi → 约 150dpi，清晰度与内存的折中
+  var PRINT_MAX_PX = 2200;  // 单边像素上限，超大页面自动降采样
+
+  function ptStr(n) {
+    return (Math.round(n * 100) / 100) + 'pt';
+  }
+
+  async function renderPrintPage(entry) {
+    var baseVp = entry.pdfPage.getViewport({ scale: 1 });
+    var scale = Math.min(PRINT_SCALE, PRINT_MAX_PX / Math.max(baseVp.width, baseVp.height));
+    var vp = entry.pdfPage.getViewport({ scale: scale });
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(vp.width));
+    c.height = Math.max(1, Math.round(vp.height));
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawAll(ctx, entry.annotations, c.width, c.height);
+    // 打印用 JPEG 而不用 PNG：几百页全 PNG 的数据量会把打印视图拖垮，画质肉眼看不出差别。
+    var url = c.toDataURL('image/jpeg', 0.92);
+    c.width = c.height = 0;
+    return { url: url, wPt: baseVp.width, hPt: baseVp.height };
+  }
+
+  // 每张图按"纸"的尺寸摆放：正文字号、页边距都由图片本身决定，CSS 只负责分页。
+  function buildPrintHtml(title, images) {
+    var pw = images[0].wPt, ph = images[0].hPt;
+    var body = images.map(function (p) {
+      var k = Math.min(pw / p.wPt, (ph - 1) / p.hPt);   // 少 1pt，避免正好卡在页边界被拆成两页
+      return '<img src="' + p.url + '" style="width:' + ptStr(p.wPt * k) + ';height:' + ptStr(p.hPt * k) + '" alt="">';
+    }).join('');
+    return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<title>' + escapeHtml(title) + '</title><style>' +
+      '@page { size: ' + ptStr(pw) + ' ' + ptStr(ph) + '; margin: 0; }' +
+      'html, body { margin: 0; padding: 0; background: #fff; }' +
+      'body { text-align: center; }' +
+      'img { display: block; margin: 0 auto; page-break-inside: avoid; break-inside: avoid;' +
+      ' -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+      '</style></head><body>' + body + '</body></html>';
+  }
+
+  // 等 iframe 里的图片全部解码完再调 print()，否则会打出空白页。
+  function waitPrintReady(frame, count) {
+    return new Promise(function (resolve) {
+      var deadline = Date.now() + 20000;
+      var timer = setInterval(function () {
+        var doc = frame.contentDocument;
+        var imgs = doc ? doc.images : [];
+        var ok = imgs.length >= count && Array.prototype.every.call(imgs, function (img) { return img.complete; });
+        if (ok || Date.now() > deadline) {
+          clearInterval(timer);
+          setTimeout(resolve, 80);
+        }
+      }, 80);
+    });
+  }
+
+  var printFrame = null;
+
+  function dropPrintFrame() {
+    if (printFrame && printFrame.parentNode) printFrame.parentNode.removeChild(printFrame);
+    printFrame = null;
+  }
+
+  async function printDocument() {
+    if (!state.pages.length || state.printing) return;
+    commitText();
+    state.printing = true;
+    updateChrome();
+    var total = state.pages.length;
+    try {
+      var images = [];
+      for (var i = 0; i < total; i++) {
+        setStatus('正在准备打印… ' + (i + 1) + ' / ' + total);
+        images.push(await renderPrintPage(state.pages[i]));
+      }
+      setStatus('正在打开打印预览…');
+      dropPrintFrame();                       // 连打两次时先丢掉上一次的视图，别把内存堆起来
+      var frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('tabindex', '-1');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(frame);
+      printFrame = frame;
+      var doc = frame.contentDocument;
+      if (!doc) throw new Error('浏览器未提供打印视图');
+      doc.open();
+      doc.write(buildPrintHtml(document.title + '（' + total + ' 页）', images));
+      doc.close();
+      await waitPrintReady(frame, total);
+      // 打印对话框关掉后回收 iframe；afterprint 不触发时用超时兜底。
+      // 只回收这一份，避免连打两次时把新的打印视图误删。
+      var retire = function () { if (printFrame === frame) dropPrintFrame(); };
+      try { frame.contentWindow.addEventListener('afterprint', retire); } catch (e) {}
+      setTimeout(retire, 2 * 60 * 1000);
+      state.printing = false;
+      updateChrome();
+      try { frame.contentWindow.focus(); } catch (e) {}
+      frame.contentWindow.print();
+      setStatus('已打开打印窗口：确认打印即可，或在打印机里选「另存为 PDF」导出。', 'success');
+    } catch (e) {
+      dropPrintFrame();
+      state.printing = false;
+      updateChrome();
+      setStatus('打印准备失败：' + (e && e.message || e), 'error');
+    }
+  }
+
+  printBtn.addEventListener('click', printDocument);
+
   exportBtn.addEventListener('click', async function () {
     if (!state.pages.length) return;
     commitText();
@@ -1061,6 +1193,10 @@
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoBtn.click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.pages.length) {
+      e.preventDefault();
+      printDocument();
+    }
     if (e.key === 'ArrowLeft' && state.pages.length) goToPage(state.current - 1);
     if (e.key === 'ArrowRight' && state.pages.length) goToPage(state.current + 1);
   });
