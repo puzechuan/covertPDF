@@ -47,6 +47,7 @@
   }
   .btn.primary:hover:not(:disabled) { background: var(--accent-dark); color: #fff; }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.on { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-soft); }
   .toolbar {
     flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
     padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--line);
@@ -113,10 +114,36 @@
   .status.error { color: var(--danger); }
   .status.success { color: var(--ok); }
   .tip { color: #9ca3af; font-size: 12px; }
+  /* 水印面板：默认关闭，开启后才叠加到预览、打印与导出 */
+  .wm-panel {
+    position: fixed; z-index: 40; width: 272px; padding: 12px;
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
+  }
+  .wm-switch { display: flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; }
+  .wm-switch input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+  .wm-body { margin-top: 11px; }
+  .wm-body[data-off="1"] { opacity: .45; }
+  .wm-body[data-off="1"] input, .wm-body[data-off="1"] select { cursor: not-allowed; }
+  .wm-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .wm-row:last-of-type { margin-bottom: 0; }
+  .wm-row > .label { flex: 0 0 54px; }
+  .wm-row input[type="text"] {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 8px; font: inherit; color: var(--text); background: #fff;
+  }
+  .wm-row input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .wm-row input[type="range"] { width: auto; flex: 1; min-width: 0; }
+  .wm-row .val { min-width: 34px; font-size: 12px; color: var(--muted); }
+  .wm-row select {
+    flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px;
+    font: inherit; color: var(--text); background: #fff;
+  }
+  .wm-note { margin: 11px 0 0; color: #9ca3af; font-size: 12px; line-height: 1.55; }
   /* 用浏览器菜单直接打印时兜底：去掉界面，只留当前页；整份文档打印走工具栏的「打印」按钮。 */
   @media print {
     @page { margin: 0; }
-    .topbar, .toolbar, .sidebar, .status { display: none !important; }
+    .topbar, .toolbar, .sidebar, .status, .wm-panel { display: none !important; }
     html, body { height: auto; }
     body { background: #fff; display: block; }
     .main { display: block; }
@@ -173,6 +200,8 @@
     <button type="button" class="btn" id="undoBtn" title="撤销本页最后一次标注">撤销</button>
     <button type="button" class="btn" id="clearBtn" title="清空本页所有标注">清空本页</button>
     <span class="divider"></span>
+    <button type="button" class="btn" id="wmBtn" title="添加水印，默认关闭">水印</button>
+    <span class="divider"></span>
     <button type="button" class="btn" id="prevBtn" title="上一页">‹</button>
     <span class="val" id="pageLabel">0 / 0</span>
     <button type="button" class="btn" id="nextBtn" title="下一页">›</button>
@@ -181,6 +210,30 @@
     <button type="button" class="btn" id="zoomOut" title="缩小">−</button>
     <span class="val" id="zoomLabel">120%</span>
     <button type="button" class="btn" id="zoomIn" title="放大">＋</button>
+  </div>
+</div>
+
+<div class="wm-panel" id="wmPanel" hidden>
+  <label class="wm-switch"><input type="checkbox" id="wmOn"> 添加水印（默认关闭）</label>
+  <div class="wm-body" id="wmBody" data-off="1">
+    <div class="wm-row">
+      <span class="label">文字</span>
+      <input type="text" id="wmText" maxlength="30" value="内部资料" placeholder="水印文字">
+    </div>
+    <div class="wm-row">
+      <span class="label">不透明度</span>
+      <input type="range" id="wmOpacity" min="4" max="40" step="1" value="12">
+      <span class="val" id="wmOpacityVal">12%</span>
+    </div>
+    <div class="wm-row">
+      <span class="label">角度</span>
+      <select id="wmAngle">
+        <option value="-30">斜向 -30°</option>
+        <option value="-45">斜向 -45°</option>
+        <option value="0">水平</option>
+      </select>
+    </div>
+    <p class="wm-note">不写入原文件，只在预览、打印与导出时叠加；关闭即完全不加水印。开启后导出会让每一页都栅格化，文字不再可选。</p>
   </div>
 </div>
 
@@ -253,6 +306,14 @@
   var textEditor = document.getElementById('textEditor');
   var textInput = document.getElementById('textInput');
   var statusEl = document.getElementById('status');
+  var wmBtn = document.getElementById('wmBtn');
+  var wmPanel = document.getElementById('wmPanel');
+  var wmOn = document.getElementById('wmOn');
+  var wmBody = document.getElementById('wmBody');
+  var wmText = document.getElementById('wmText');
+  var wmOpacity = document.getElementById('wmOpacity');
+  var wmOpacityVal = document.getElementById('wmOpacityVal');
+  var wmAngle = document.getElementById('wmAngle');
 
   var state = {
     pdf: null,
@@ -272,7 +333,9 @@
     selection: null,
     colorTouched: false,
     committing: false,
-    printing: false
+    printing: false,
+    // 水印默认关闭；打开后只叠加在预览 / 打印 / 导出的输出上，不改原文件
+    watermark: { on: false, text: '内部资料', opacity: 0.12, angle: -30 }
   };
 
   function setStatus(text, kind) {
@@ -391,6 +454,40 @@
     for (var i = 0; i < list.length; i++) drawOne(ctx, list[i], w, h);
   }
 
+  // 水印是否真的生效：开关打开且文字不为空
+  function watermarkOn() {
+    return !!state.watermark.on && String(state.watermark.text).trim() !== '';
+  }
+
+  // 平铺式水印：先把画布绕中心转到水印角度，再按对角线半径铺满文字，
+  // 这样不管纸张比例如何，旋转后都不会出现空白角。
+  function drawWatermark(ctx, w, h) {
+    if (!watermarkOn()) return;
+    var wm = state.watermark;
+    var text = String(wm.text).trim();
+    var fontSize = Math.max(7, Math.min(w, h) * 0.055);
+    ctx.save();
+    ctx.globalAlpha = wm.opacity;
+    ctx.fillStyle = '#111827';
+    ctx.font = '700 ' + fontSize.toFixed(1) + 'px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate((wm.angle * Math.PI) / 180);
+    var stepX = ctx.measureText(text).width + fontSize * 1.6;
+    var stepY = fontSize * 3.6;
+    var radius = Math.sqrt(w * w + h * h) / 2;
+    var cols = Math.ceil(radius / stepX) + 1;
+    var rows = Math.ceil(radius / stepY) + 1;
+    for (var r = -rows; r <= rows; r++) {
+      var shift = ((r % 2) + 2) % 2 ? stepX / 2 : 0;   // 奇偶行错开半格，看起来更像水印
+      for (var c = -cols; c <= cols; c++) {
+        ctx.fillText(text, c * stepX + shift, r * stepY);
+      }
+    }
+    ctx.restore();
+  }
+
   function redrawOverlay() {
     if (!state.pages.length) return;
     var r = drawCanvas.getBoundingClientRect();
@@ -400,6 +497,7 @@
     ctx.clearRect(0, 0, r.width, r.height);
     var items = state.pages[state.current].annotations.concat(state.draft ? [state.draft] : []);
     drawAll(ctx, items, r.width, r.height);
+    drawWatermark(ctx, r.width, r.height);
     if (state.selection) {
       var s = state.selection;
       ctx.save();
@@ -459,6 +557,7 @@
     } catch (e) { return; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawAll(ctx, entry.annotations, canvas.width, canvas.height);
+    drawWatermark(ctx, canvas.width, canvas.height);
   }
 
   // 缩略图惰性渲染：可见区域优先，其余在后台一张张补齐，避免大文档一打开就排队画上千张图。
@@ -999,6 +1098,101 @@
     await writable.close();
   }
 
+  // ---------- 水印 ----------
+  var wmTimer = 0;
+
+  function hideWmPanel() {
+    wmPanel.hidden = true;
+  }
+
+  function showWmPanel() {
+    wmPanel.hidden = false;
+    var r = wmBtn.getBoundingClientRect();
+    var top = r.bottom + 6;
+    var right = Math.max(12, window.innerWidth - r.right);
+    // 靠近屏幕底部时翻到按钮上方
+    var need = wmPanel.offsetHeight;
+    if (top + need > window.innerHeight - 12) top = Math.max(12, r.top - need - 6);
+    wmPanel.style.top = top + 'px';
+    wmPanel.style.right = right + 'px';
+  }
+
+  // 改水印不需要重渲染 PDF，主画布直接重画即可；缩略图要重画整页（水印叠两次会变深），
+  // 所以延迟一点、只补已经出过图的那几张。
+  function refreshWatermark() {
+    syncWmButton();
+    if (!state.pages.length) return;
+    redrawOverlay();
+    clearTimeout(wmTimer);
+    wmTimer = setTimeout(function () {
+      Array.prototype.forEach.call(thumbs.children, function (el, idx) {
+        if (el.dataset.rendered === '1') refreshThumb(idx);
+      });
+    }, 260);
+  }
+
+  function syncWmBody() {
+    wmBody.dataset.off = state.watermark.on ? '0' : '1';
+    Array.prototype.forEach.call(wmBody.querySelectorAll('input, select'), function (el) {
+      el.disabled = !state.watermark.on;
+    });
+  }
+
+  // 水印开着时按钮高亮，一眼能看出当前文档会被打上水印
+  function syncWmButton() {
+    wmBtn.classList.toggle('on', watermarkOn());
+  }
+
+  wmBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (wmPanel.hidden) showWmPanel(); else hideWmPanel();
+  });
+
+  document.addEventListener('click', function (e) {
+    if (wmPanel.hidden) return;
+    if (wmPanel.contains(e.target) || wmBtn.contains(e.target)) return;
+    hideWmPanel();
+  });
+
+  // 窗口尺寸变化时重新吸附到按钮下方，而不是直接关掉面板
+  window.addEventListener('resize', function () {
+    if (!wmPanel.hidden) showWmPanel();
+  });
+
+  wmOn.addEventListener('change', function () {
+    state.watermark.on = wmOn.checked;
+    syncWmBody();
+    refreshWatermark();
+    if (wmOn.checked) {
+      var t = String(state.watermark.text).trim();
+      setStatus(t ? '已开启水印「' + t + '」：预览、打印与导出都会叠加。' : '已开启水印，请输入水印文字（留空则不加水印）。');
+      if (!t) wmText.focus();
+    } else {
+      setStatus('已关闭水印：打印与导出都不会叠加任何水印。');
+    }
+  });
+
+  wmText.addEventListener('input', function () {
+    state.watermark.text = wmText.value;
+    if (!state.watermark.on) return;
+    refreshWatermark();
+    var t = String(state.watermark.text).trim();
+    setStatus(t ? '水印文字：「' + t + '」，预览、打印与导出都会叠加。' : '水印文字为空，当前不会叠加任何水印。');
+  });
+
+  wmOpacity.addEventListener('input', function () {
+    state.watermark.opacity = Math.max(2, Math.min(60, Number(wmOpacity.value) || 12)) / 100;
+    wmOpacityVal.textContent = Math.round(state.watermark.opacity * 100) + '%';
+    if (state.watermark.on) refreshWatermark();
+  });
+
+  wmAngle.addEventListener('change', function () {
+    state.watermark.angle = Number(wmAngle.value) || 0;
+    if (state.watermark.on) refreshWatermark();
+  });
+
+  syncWmBody();
+
   // ---------- 打印 ----------
   // 思路：先把每一页（含标注）渲染成图片，再写进一个隐藏 iframe 交给浏览器打印。
   // 这样打印结果与当前缩放、窗口大小无关，整份文档一次打完；不支持的浏览器会走
@@ -1023,6 +1217,7 @@
     await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawAll(ctx, entry.annotations, c.width, c.height);
+    drawWatermark(ctx, c.width, c.height);
     // 打印用 JPEG 而不用 PNG：几百页全 PNG 的数据量会把打印视图拖垮，画质肉眼看不出差别。
     var url = c.toDataURL('image/jpeg', 0.92);
     c.width = c.height = 0;
@@ -1128,6 +1323,8 @@
     try {
       var out = await PDFLib.PDFDocument.create();
       // 没有标注的页面直接从原文件复制，保留矢量文字与清晰度。
+      // 开了水印就必须逐页合成，所以这条捷径整条关掉。
+      var marked = watermarkOn();
       var source = null;
       var copied = {};
       try {
@@ -1135,7 +1332,7 @@
       } catch (e) { source = null; }
       if (source) {
         var plainIndices = state.pages
-          .filter(function (p) { return !p.annotations.length; })
+          .filter(function (p) { return !p.annotations.length && !marked; })
           .map(function (p) { return p.sourceIndex - 1; });
         var pages = plainIndices.length ? await out.copyPages(source, plainIndices) : [];
         state.pages.forEach(function (p) {
@@ -1161,6 +1358,7 @@
         await entry.pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         drawAll(ctx, entry.annotations, c.width, c.height);
+        drawWatermark(ctx, c.width, c.height);
         var img = await out.embedPng(c.toDataURL('image/png'));
         var page = out.addPage([wPt, hPt]);
         page.drawImage(img, { x: 0, y: 0, width: wPt, height: hPt });
@@ -1190,8 +1388,10 @@
   });
 
   window.addEventListener('keydown', function (e) {
+    // Esc 先处理：焦点在输入框里也要能关掉水印面板
+    if (e.key === 'Escape' && !wmPanel.hidden) { hideWmPanel(); return; }
     var tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoBtn.click(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.pages.length) {
       e.preventDefault();
