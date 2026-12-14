@@ -54,6 +54,12 @@
   }
   .group { display: flex; align-items: center; gap: 6px; }
   .group.right { margin-left: auto; }
+  .tool {
+    border: 1px solid var(--line); background: #fff; color: var(--muted);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .tool:hover { border-color: #c7d2fe; color: var(--accent); }
+  .tool.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); font-weight: 700; }
   .label { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .val { font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; color: var(--text); }
   .divider { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
@@ -152,6 +158,18 @@
   }
   .text-item.sel .handle { display: block; }
   .im-thumb.t { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; font-size: 18px; }
+  /* 画布上的文字输入框：和 edit-pdf 一样，点哪输入框出现在哪，字号/颜色跟随当前设置 */
+  .stage[data-tool="text"] { cursor: crosshair; }
+  .text-editor { position: absolute; z-index: 900; }
+  .text-editor input {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 600; line-height: 1.25;
+    width: 420px; max-width: none; padding: 2px 6px;
+    border: 1px solid var(--accent); border-radius: 4px; outline: none;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 2px 10px rgba(79, 70, 229, .25);
+  }
+  .text-editor input::placeholder { color: #9ca3af; font-weight: 400; }
   .status {
     flex: 0 0 auto; min-height: 30px; padding: 6px 20px; border-top: 1px solid var(--line);
     background: var(--card); color: var(--muted); font-size: 12px;
@@ -175,7 +193,6 @@
   <div class="top-actions">
     <label class="btn" for="fileInput">添加图片</label>
     <input id="fileInput" type="file" accept="image/*" multiple hidden>
-    <button type="button" class="btn" id="addTextBtn" title="在画布上加一段文字（导出时会画进 PNG）">添加文字</button>
     <button type="button" class="btn" id="clearBtn" disabled>清空</button>
     <button type="button" class="btn primary" id="exportBtn" disabled>导出 PNG</button>
     <span data-user-menu></span>
@@ -183,6 +200,17 @@
 </header>
 
 <div class="toolbar">
+  <div class="group" id="toolGroup">
+    <button type="button" class="tool active" data-tool="select">选择</button>
+    <button type="button" class="tool" data-tool="text" title="点画布上任意位置输入文字">文字</button>
+  </div>
+  <div class="divider"></div>
+  <div class="group" id="textGroup" hidden>
+    <span class="label">字号</span>
+    <input type="range" id="fontRange" min="6" max="400" value="40">
+    <span class="val" id="fontVal">40px</span>
+    <input type="color" id="textColor" value="#111827" title="文字颜色">
+  </div>
   <div class="group">
     <span class="label hide-sm">拼接</span>
     <button type="button" class="btn" id="stackVBtn" disabled title="按列表顺序自上而下拼接，统一宽度">竖排</button>
@@ -209,11 +237,6 @@
     </select>
   </div>
   <div class="divider"></div>
-  <div class="group" id="textGroup" hidden>
-    <span class="label">文字</span>
-    <input type="text" id="textInput" maxlength="120" placeholder="输入文字后回车确认">
-    <input type="color" id="textColor" value="#111827" title="文字颜色">
-  </div>
   <div class="group">
     <span class="label hide-sm" id="selLabel">选中</span>
     <input type="range" id="scaleRange" min="10" max="300" value="100" disabled title="缩放选中图片（按原始尺寸的百分比）">
@@ -235,7 +258,7 @@
   <aside class="sidebar">
     <div class="side-title"><span>图层（<span id="imgCount">0</span>）</span><span id="listHint">自上而下</span></div>
     <ul class="im-list" id="imgList"></ul>
-    <div class="side-hint">列表顺序决定层级和拼接顺序：改完顺序点「竖排 / 横排」即可按新顺序重排。图片和文字都能拖动；文字点选后在工具栏改内容 / 字号 / 颜色，双击也能直接编辑。Delete 删除，方向键微调。</div>
+    <div class="side-hint">列表顺序决定层级和拼接顺序：改完顺序点「竖排 / 横排」即可按新顺序重排。「文字」工具下点画布即可输入，回车确认；双击文字层可直接改内容，选中后可在工具栏改字号 / 颜色。Delete 删除，方向键微调。</div>
   </aside>
   <section class="workspace" id="workspace">
     <div class="drop-hint" id="dropHint">
@@ -249,13 +272,17 @@
     </div>
     <div class="stage-wrap" id="stageWrap" hidden>
       <div class="stage-fit" id="stageFit">
-        <div class="stage" id="stage" data-bg="white"></div>
+        <div class="stage" id="stage" data-bg="white" data-tool="select">
+          <div class="text-editor" id="textEditor" hidden>
+            <input type="text" id="textInput" maxlength="120" placeholder="输入文字，回车确认" autocomplete="off">
+          </div>
+        </div>
       </div>
     </div>
   </section>
 </div>
 
-<div class="status" id="status">提示：添加两张以上图片会自动竖向拼接；「添加文字」可在图上写字（拖动、改字号、改颜色），最后「导出 PNG」。</div>
+<div class="status" id="status">提示：添加两张以上图片会自动竖向拼接；点「文字」后在画布上点一下即可输入，回车确认，最后「导出 PNG」。</div>
 
 <script src="/gate.js"></script>
 <script>
@@ -289,11 +316,13 @@
   var stageFit = document.getElementById('stageFit');
   var stage = document.getElementById('stage');
   var statusEl = document.getElementById('status');
-  var addTextBtn = document.getElementById('addTextBtn');
+  var toolGroup = document.getElementById('toolGroup');
   var textGroup = document.getElementById('textGroup');
-  var textInput = document.getElementById('textInput');
+  var fontRange = document.getElementById('fontRange');
+  var fontVal = document.getElementById('fontVal');
   var textColor = document.getElementById('textColor');
-  var selLabel = document.getElementById('selLabel');
+  var textEditor = document.getElementById('textEditor');
+  var textInput = document.getElementById('textInput');
 
   var MAX_SIDE = 16384;      // 单边上限，超过浏览器画布会失败
   var MAX_AREA = 80e6;       // 总面积上限，避免一次性吃掉几个 G 内存
@@ -306,6 +335,9 @@
     // 两者共有 { id, name, x, y, w, h }
     items: [],
     selected: 0,
+    tool: 'select',          // select | text（文字工具：点画布出输入框，和 edit-pdf 一致）
+    textFont: 40,            // 新建文字的默认字号（px）
+    textColor: '#111827',
     canvasMode: 'auto',
     fixedW: 800,
     fixedH: 600,
@@ -316,6 +348,8 @@
   var nextId = 1;
   var drag = null;
   var exporting = false;
+  var editor = null;         // { target: 已有文字层 | null, x, y }，坐标是画布像素
+  var committing = false;
 
   function setStatus(text, kind) {
     statusEl.textContent = text;
@@ -425,26 +459,60 @@
     it.h = it.font * TEXT_LH;
   }
 
-  function addText() {
-    var it = {
-      id: nextId++, kind: 'text', name: '文字',
-      text: '双击编辑文字', font: 40, color: '#111827',
-      x: 0, y: 0, w: 0, h: 0
+  // 画布坐标（像素）：把鼠标位置换算到未缩放前的画布空间
+  function canvasPoint(e) {
+    var r = stage.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) / state.viewScale,
+      y: (e.clientY - r.top) / state.viewScale
     };
-    measureTextIt(it);
-    if (state.items.length) {
-      it.x = Math.max(0, Math.round((cw - it.w) / 2));
-      it.y = Math.max(0, Math.round((ch - it.h) / 2));
+  }
+
+  function hideTextEditor() {
+    editor = null;
+    textEditor.hidden = true;
+    textInput.value = '';
+  }
+
+  // 打开画布上的行内输入框：新建时 target 为空，改字时传入已有文字层
+  function openTextEditor(x, y, target) {
+    editor = { target: target || null, x: Math.max(0, x), y: Math.max(0, y) };
+    textEditor.hidden = false;
+    textEditor.style.left = editor.x + 'px';
+    textEditor.style.top = editor.y + 'px';
+    textInput.value = target ? target.text : '';
+    textInput.style.fontSize = (target ? target.font : state.textFont) + 'px';
+    textInput.style.color = target ? target.color : state.textColor;
+    setTimeout(function () { textInput.focus(); if (target) textInput.select(); }, 0);
+  }
+
+  function commitTextEditor() {
+    if (!editor || committing) return;
+    committing = true;
+    var value = textInput.value.trim();
+    var target = editor.target;
+    var pt = { x: editor.x, y: editor.y };
+    hideTextEditor();
+    if (!value) {
+      if (target) setStatus('文字内容为空，未修改。');
+    } else if (target) {
+      setTextProps(target, { text: value });
+      select(target.id);
+      setStatus('文字已更新，导出时会一并画进 PNG。');
+    } else {
+      var it = {
+        id: nextId++, kind: 'text', name: '文字',
+        text: value, font: state.textFont, color: state.textColor,
+        x: Math.round(pt.x), y: Math.round(pt.y), w: 0, h: 0
+      };
+      measureTextIt(it);
+      state.items.push(it);
+      state.selected = it.id;
+      renderAll();
+      updateCanvasSize();
+      setStatus('已添加文字「' + value + '」：继续点画布可再加，切回「选择」可拖动或调字号。', 'success');
     }
-    state.items.push(it);
-    state.selected = it.id;
-    renderAll();
-    updateCanvasSize();
-    if (!state.items.length) fitView();
-    textInput.value = it.text;
-    textInput.focus();
-    textInput.select();
-    setStatus('已添加文字：直接输入内容即可替换，拖动可移动，拖右下角或调「选中」滑块改字号。');
+    committing = false;
   }
 
   function setTextProps(it, patch) {
@@ -559,7 +627,8 @@
   }
 
   function renderStage() {
-    stage.innerHTML = '';
+    // 只清图层节点，保留画布里的文字输入框
+    Array.prototype.forEach.call(stage.querySelectorAll('.img-item, .text-item'), function (el) { el.remove(); });
     state.items.forEach(function (it, idx) {
       var el = document.createElement('div');
       el.dataset.id = String(it.id);
@@ -598,8 +667,7 @@
     var it = byId(id);
     if (!it || it.kind !== 'text') return;
     select(id);
-    textInput.focus();
-    textInput.select();
+    openTextEditor(it.x, it.y, it);
   }
 
   function layerTitle(it) {
@@ -664,6 +732,15 @@
     stageWrap.hidden = !has;
     exportBtn.disabled = clearBtn.disabled = stackVBtn.disabled = stackHBtn.disabled = !has;
     fitBtn.disabled = zoom100Btn.disabled = !has;
+    var textToolBtn = toolGroup.querySelector('button[data-tool="text"]');
+    if (textToolBtn) textToolBtn.disabled = !has;
+    if (!has && state.tool === 'text') {
+      state.tool = 'select';
+      stage.dataset.tool = 'select';
+      Array.prototype.forEach.call(toolGroup.querySelectorAll('button'), function (b) {
+        b.classList.toggle('active', b.dataset.tool === 'select');
+      });
+    }
     renderStage();
     renderList();
     syncSelectionUi();
@@ -673,36 +750,30 @@
     var it = selectedItem();
     var hasSel = !!it;
     var isText = hasSel && it.kind === 'text';
-    scaleRange.disabled = layerUp.disabled = layerDown.disabled = delBtn.disabled = !hasSel;
-    textGroup.hidden = !isText;
-    selLabel.textContent = isText ? '字号' : '选中';
-    if (isText) {
-      scaleRange.min = '6';
-      scaleRange.max = '400';
-      scaleRange.step = '1';
-      scaleRange.value = String(Math.round(it.font));
-      scaleVal.textContent = Math.round(it.font) + 'px';
-      scaleRange.title = '文字字号（px）';
-      if (document.activeElement !== textInput) textInput.value = it.text;
-      textColor.value = /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#111827';
+    layerUp.disabled = layerDown.disabled = delBtn.disabled = !hasSel;
+
+    // 文字用独立的「字号」控件，图片才用「选中」百分比缩放
+    scaleRange.disabled = !hasSel || isText;
+    if (hasSel && !isText) {
+      var pct = Math.round((it.w / it.natW) * 100);
+      scaleRange.value = String(Math.max(10, Math.min(300, pct)));
+      scaleVal.textContent = scaleRange.value + '%';
     } else {
-      scaleRange.min = '10';
-      scaleRange.max = '300';
-      scaleRange.step = '1';
-      scaleRange.title = '缩放选中图片（按原始尺寸的百分比）';
-      if (it) {
-        var pct = Math.round((it.w / it.natW) * 100);
-        scaleRange.value = String(Math.max(10, Math.min(300, pct)));
-        scaleVal.textContent = scaleRange.value + '%';
-      } else {
-        scaleVal.textContent = '—';
-      }
+      scaleVal.textContent = '—';
     }
+
+    textGroup.hidden = !(isText || state.tool === 'text');
+    var fs = isText ? it.font : state.textFont;
+    fontRange.value = String(Math.round(fs));
+    fontVal.textContent = Math.round(fs) + 'px';
+    var col = isText ? it.color : state.textColor;
+    textColor.value = /^#[0-9a-f]{6}$/i.test(col || '') ? col : '#111827';
+
     Array.prototype.forEach.call(imgList.children, function (li) {
       if (li.dataset.id) li.classList.toggle('sel', Number(li.dataset.id) === state.selected);
     });
     Array.prototype.forEach.call(stage.children, function (el) {
-      el.classList.toggle('sel', Number(el.dataset.id) === state.selected);
+      if (el.dataset.id) el.classList.toggle('sel', Number(el.dataset.id) === state.selected);
     });
   }
 
@@ -935,34 +1006,97 @@
     state.items = [];
     state.selected = 0;
     drag = null;
+    hideTextEditor();
     renderAll();
     updateCanvasSize();
     fitView();
     setStatus('已清空，重新拖入图片或「添加文字」即可开始。');
   });
 
-  addTextBtn.addEventListener('click', addText);
+  // ---------- 工具 / 文字输入 ----------
 
-  textInput.addEventListener('input', function () {
-    var it = selectedItem();
-    if (!it || it.kind !== 'text') return;
-    setTextProps(it, { text: textInput.value });
-    var nameEl = imgList.querySelector('.im-item.sel .im-name');
-    if (nameEl) nameEl.textContent = layerTitle(it);
+  function setTool(tool) {
+    if (tool === 'text' && !state.items.length) {
+      setStatus('先添加图片，再点「文字」在画布上写字。', 'error');
+      return;
+    }
+    state.tool = tool;
+    Array.prototype.forEach.call(toolGroup.querySelectorAll('button'), function (b) {
+      b.classList.toggle('active', b.dataset.tool === tool);
+    });
+    stage.dataset.tool = tool;
+    syncSelectionUi();
+    if (tool === 'text') {
+      setStatus('文字工具：点画布上任意位置（图片上也行）输入文字，回车确认，Esc 取消；要拖动图层请切回「选择」。');
+    } else {
+      setStatus('选择工具：拖动移动图层，拖右下角改大小；双击文字可直接改内容。');
+    }
+  }
+
+  toolGroup.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-tool]');
+    if (!b) return;
+    commitTextEditor();
+    setTool(b.dataset.tool);
   });
 
-  textInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      textInput.blur();
-      setStatus('文字已更新，导出时会一并画进 PNG。');
+  // 文字工具下点画布任意位置（包括图片上）→ 就地弹出输入框，和 edit-pdf 的文字工具一致。
+  // 用捕获阶段拦下来，避免同一击又触发图层的选中/拖动。
+  stage.addEventListener('pointerdown', function (e) {
+    if (state.tool !== 'text') return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest('.text-editor')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    commitTextEditor();
+    var hit = e.target.closest('.text-item');
+    if (hit) {
+      var existing = byId(Number(hit.dataset.id));
+      if (existing) {
+        select(existing.id);
+        openTextEditor(existing.x, existing.y, existing);
+        return;
+      }
     }
+    var p = canvasPoint(e);
+    openTextEditor(p.x, p.y, null);
+  }, true);
+
+  textInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); commitTextEditor(); }
+    if (e.key === 'Escape') { e.preventDefault(); hideTextEditor(); }
+  });
+
+  textInput.addEventListener('blur', function () {
+    // 失焦也算确认（和 edit-pdf 一致）。用快照防止刚打开的新输入框被上一次失焦关掉。
+    var snapshot = editor;
+    setTimeout(function () { if (editor === snapshot) commitTextEditor(); }, 0);
+  });
+
+  // 字号：既是「下一个文字」的默认值，也实时改选中的文字层
+  fontRange.addEventListener('input', function () {
+    var v = Math.max(6, Math.min(400, Number(fontRange.value) || 40));
+    state.textFont = v;
+    fontVal.textContent = v + 'px';
+    var target = (editor && editor.target) || selectedItem();
+    if (target && target.kind === 'text') {
+      var cx = target.x + target.w / 2, cy = target.y + target.h / 2;
+      setTextProps(target, { font: v });
+      target.x = cx - target.w / 2;
+      target.y = cy - target.h / 2;
+      if (state.canvasMode === 'auto') { if (target.x < 0) target.x = 0; if (target.y < 0) target.y = 0; }
+      place(target);
+      updateCanvasSize();
+    }
+    if (!textEditor.hidden) textInput.style.fontSize = v + 'px';
   });
 
   textColor.addEventListener('input', function () {
-    var it = selectedItem();
-    if (!it || it.kind !== 'text') return;
-    setTextProps(it, { color: textColor.value });
+    state.textColor = textColor.value;
+    var target = (editor && editor.target) || selectedItem();
+    if (target && target.kind === 'text') setTextProps(target, { color: textColor.value });
+    if (!textEditor.hidden && !(editor && editor.target)) textInput.style.color = textColor.value;
   });
 
   stackVBtn.addEventListener('click', function () { autoLayout('v'); });
@@ -1004,27 +1138,18 @@
 
   scaleRange.addEventListener('input', function () {
     var it = selectedItem();
-    if (!it) return;
+    if (!it || it.kind !== 'image') return;
+    var pct = Math.max(10, Math.min(300, Number(scaleRange.value) || 100));
     var cx = it.x + it.w / 2;
     var cy = it.y + it.h / 2;
-    if (it.kind === 'text') {
-      var fs = Math.max(6, Math.min(400, Number(scaleRange.value) || 40));
-      setTextProps(it, { font: fs });
-      // 以中心为基准改字号
-      it.x = cx - it.w / 2;
-      it.y = cy - it.h / 2;
-      scaleVal.textContent = Math.round(it.font) + 'px';
-    } else {
-      var pct = Math.max(10, Math.min(300, Number(scaleRange.value) || 100));
-      it.w = it.natW * pct / 100;
-      it.h = it.natH * pct / 100;
-      scaleVal.textContent = pct + '%';
-    }
+    it.w = it.natW * pct / 100;
+    it.h = it.natH * pct / 100;
     // 以中心为基准缩放，视觉上更稳
     it.x = cx - it.w / 2;
     it.y = cy - it.h / 2;
     if (state.canvasMode === 'auto') { if (it.x < 0) it.x = 0; if (it.y < 0) it.y = 0; }
     place(it);
+    scaleVal.textContent = pct + '%';
     updateCanvasSize();
   });
 
