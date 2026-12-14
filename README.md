@@ -1,14 +1,15 @@
 # PDF 工具箱（Cloudflare Worker）
 
-基于 Cloudflare Workers + `pdf-lib` 的 PDF 工具箱：Word 转 PDF、PDF 合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
+基于 Cloudflare Workers + `pdf-lib` 的 PDF 工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
 
 ## 页面
 
 | 页面 | 说明 |
 | --- | --- |
-| `/` | 主页面（`public/index.html`），选择「Word 转 PDF」「PDF 合并」或「PDF 编辑」 |
+| `/` | 主页面（`public/index.html`），选择「Word 转 PDF」「PDF 合并」「PDF 编辑」或「图片合并」 |
 | `/merge-pdf.html` | 多文件合并页面 |
 | `/edit-pdf.html` | 在线编辑页面 |
+| `/merge-image.html` | 图片合并页面（多图拼成一张 PNG） |
 | `/word-to-pdf.html` | Word 转 PDF 页面 |
 | `/init` | 首次初始化管理员（在该页注册的账号成为管理员，仅一次） |
 | `/login` | 用户名密码登录 / 注册（注册需图片验证码） |
@@ -59,9 +60,22 @@
 
 > 说明：PDF 内的文字不是可编辑对象，改字只能“遮盖原文字 + 重绘新文字”。带修改的页面会以约 144 DPI 合成，导出后该页文字不再可选中；未修改的页面不受影响。扫描件没有文字层，需先 OCR 才能改字。
 
+### 图片合并（`/merge-image.html`）
+
+- 拖入 / 多选 / 直接 `Ctrl+V` 粘贴图片（PNG、JPEG、WebP、GIF、BMP），全部在浏览器内解码，文件不上传
+- 添加后默认按**竖排拼接**：统一到最宽那张的宽度，按列表顺序自上而下排列；也可一键改「横排」
+- 预览页可直接**拖动图片**（方向键微调 1px，Shift 加速到 10px）、拖右下角手柄等比缩放，或用工具栏滑块按原始尺寸百分比缩放
+- 支持层级调整（上移 / 下移）、删除单张、按 Delete 删除选中、清空重来
+- 画布两种模式：**自适应**（跟随图片范围自动伸缩）与**固定尺寸**（导出时按指定宽高等比裁切，画布外的部分预览里也看得见）
+- 背景可选**白色**或**透明**（透明时预览为棋盘格）
+- 导出统一用 `canvas.toBlob` 输出 **PNG**：有保存对话框的浏览器可自选位置与文件名，否则回退到普通下载
+- 单边超过 16384px 或总面积超过 8000 万像素时直接提示，不会把浏览器画布撑爆
+
+> 说明：合并结果是一张位图 PNG，不含文字层；画布按像素计算，原始分辨率导出（1:1），缩放只影响预览显示。
+
 ### 用户系统（Cloudflare D1）
 
-所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
+所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
 
 - `/init`：首次访问时创建管理员账号（用户名 + 密码，只能初始化一次）。初始化完成后该页面关闭。
 - `/login`：所有用户统一使用用户名 + 密码登录；注册时额外需要图片验证码。不发送邮件。
@@ -172,10 +186,11 @@ public/index.html            主页面（内联 CSS/JS）
 public/word-to-pdf.html      Word 转 PDF 页面（内联 CSS/JS）
 public/merge-pdf.html        合并页面（内联 CSS/JS）
 public/edit-pdf.html         编辑页面（内联 CSS/JS）
+public/merge-image.html      图片合并页面（内联 CSS/JS，纯浏览器输出 PNG）
 public/login.html            登录 / 注册页面
 public/init.html             首次初始化管理员页面（路由 /init）
 public/admin.html            用户管理页面
-public/user-menu.js          首页 / 合并页 / 编辑页的右上角用户菜单与改密弹窗
+public/user-menu.js          首页 / 合并页 / 编辑页 / 图片合并页的右上角用户菜单与改密弹窗
 public/vendor/               pdf.js / pdf-lib / docx-preview / html2canvas / jszip 及字体资源（由 npm 包复制，无 CDN 依赖）
 init_covertpdf_db.sql        D1 初始化脚本（唯一的建表 SQL）
 public/favicon.svg           SVG 图标
