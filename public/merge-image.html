@@ -63,6 +63,12 @@
   }
   select:focus, input[type="number"]:focus { outline: none; border-color: var(--accent); }
   input[type="number"] { width: 72px; }
+  input[type="text"] {
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px;
+    font: inherit; font-size: 12px; color: var(--text); background: #fff; width: 168px;
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  input[type="color"] { width: 28px; height: 26px; border: 1px solid var(--line); border-radius: 6px; padding: 2px; background: #fff; cursor: pointer; }
   input[type="range"] { width: 96px; accent-color: var(--accent); }
   input[type="number"]:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
   .main { flex: 1 1 auto; display: flex; min-height: 0; }
@@ -132,6 +138,20 @@
     box-shadow: 0 1px 4px rgba(17, 24, 39, .3); cursor: nwse-resize; display: none;
   }
   .img-item.sel .handle { display: block; }
+  /* 文字图层：字体、行高都要和导出时 canvas 的绘制参数一致 */
+  .text-item {
+    position: absolute; touch-action: none; cursor: move; user-select: none;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 600; line-height: 1.25; white-space: pre;
+  }
+  .text-item.sel { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .text-item .handle {
+    position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px;
+    border-radius: 3px; background: var(--accent); border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(17, 24, 39, .3); cursor: nwse-resize; display: none;
+  }
+  .text-item.sel .handle { display: block; }
+  .im-thumb.t { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; font-size: 18px; }
   .status {
     flex: 0 0 auto; min-height: 30px; padding: 6px 20px; border-top: 1px solid var(--line);
     background: var(--card); color: var(--muted); font-size: 12px;
@@ -155,6 +175,7 @@
   <div class="top-actions">
     <label class="btn" for="fileInput">添加图片</label>
     <input id="fileInput" type="file" accept="image/*" multiple hidden>
+    <button type="button" class="btn" id="addTextBtn" title="在画布上加一段文字（导出时会画进 PNG）">添加文字</button>
     <button type="button" class="btn" id="clearBtn" disabled>清空</button>
     <button type="button" class="btn primary" id="exportBtn" disabled>导出 PNG</button>
     <span data-user-menu></span>
@@ -188,13 +209,18 @@
     </select>
   </div>
   <div class="divider"></div>
+  <div class="group" id="textGroup" hidden>
+    <span class="label">文字</span>
+    <input type="text" id="textInput" maxlength="120" placeholder="输入文字后回车确认">
+    <input type="color" id="textColor" value="#111827" title="文字颜色">
+  </div>
   <div class="group">
-    <span class="label hide-sm">选中</span>
+    <span class="label hide-sm" id="selLabel">选中</span>
     <input type="range" id="scaleRange" min="10" max="300" value="100" disabled title="缩放选中图片（按原始尺寸的百分比）">
     <span class="val" id="scaleVal">100%</span>
     <button type="button" class="btn" id="layerUp" disabled title="上移一层">↑</button>
     <button type="button" class="btn" id="layerDown" disabled title="下移一层">↓</button>
-    <button type="button" class="btn" id="delBtn" disabled title="删除选中图片">删除</button>
+    <button type="button" class="btn" id="delBtn" disabled title="删除选中图层">删除</button>
   </div>
   <div class="group right">
     <button type="button" class="btn" id="fitBtn" disabled title="缩放到看得见整张画布">适应窗口</button>
@@ -207,9 +233,9 @@
 
 <div class="main">
   <aside class="sidebar">
-    <div class="side-title"><span>图片（<span id="imgCount">0</span>）</span><span id="listHint">自上而下</span></div>
+    <div class="side-title"><span>图层（<span id="imgCount">0</span>）</span><span id="listHint">自上而下</span></div>
     <ul class="im-list" id="imgList"></ul>
-    <div class="side-hint">列表顺序决定层级和拼接顺序：改完顺序点「竖排 / 横排」即可按新顺序重排。点选后可拖动、缩放；Delete 删除，方向键微调。</div>
+    <div class="side-hint">列表顺序决定层级和拼接顺序：改完顺序点「竖排 / 横排」即可按新顺序重排。图片和文字都能拖动；文字点选后在工具栏改内容 / 字号 / 颜色，双击也能直接编辑。Delete 删除，方向键微调。</div>
   </aside>
   <section class="workspace" id="workspace">
     <div class="drop-hint" id="dropHint">
@@ -229,7 +255,7 @@
   </section>
 </div>
 
-<div class="status" id="status">提示：添加两张以上图片会自动竖向拼接，拖动图片可调整位置，最后「导出 PNG」。</div>
+<div class="status" id="status">提示：添加两张以上图片会自动竖向拼接；「添加文字」可在图上写字（拖动、改字号、改颜色），最后「导出 PNG」。</div>
 
 <script src="/gate.js"></script>
 <script>
@@ -263,12 +289,22 @@
   var stageFit = document.getElementById('stageFit');
   var stage = document.getElementById('stage');
   var statusEl = document.getElementById('status');
+  var addTextBtn = document.getElementById('addTextBtn');
+  var textGroup = document.getElementById('textGroup');
+  var textInput = document.getElementById('textInput');
+  var textColor = document.getElementById('textColor');
+  var selLabel = document.getElementById('selLabel');
 
   var MAX_SIDE = 16384;      // 单边上限，超过浏览器画布会失败
   var MAX_AREA = 80e6;       // 总面积上限，避免一次性吃掉几个 G 内存
+  var TEXT_FONT = '"PingFang SC", "Microsoft YaHei", sans-serif';
+  var TEXT_LH = 1.25;        // 文字行高倍数，DOM 与 canvas 保持一致
+  var TEXT_WEIGHT = 600;
 
   var state = {
-    items: [],               // { id, name, url, img, natW, natH, x, y, w, h }
+    // 图层：图片 { kind:'image', url, img, natW, natH } / 文字 { kind:'text', text, font, color }
+    // 两者共有 { id, name, x, y, w, h }
+    items: [],
     selected: 0,
     canvasMode: 'auto',
     fixedW: 800,
@@ -368,7 +404,7 @@
       img.onload = function () {
         if (!img.naturalWidth || !img.naturalHeight) { URL.revokeObjectURL(url); reject(new Error('图片尺寸为 0')); return; }
         resolve({
-          id: nextId++, name: file.name, url: url, img: img,
+          id: nextId++, kind: 'image', name: file.name, url: url, img: img,
           natW: img.naturalWidth, natH: img.naturalHeight,
           x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight
         });
@@ -376,6 +412,58 @@
       img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('无法解码')); };
       img.src = url;
     });
+  }
+
+  // ---------- 文字图层 ----------
+
+  var measureCtx = document.createElement('canvas').getContext('2d');
+
+  function measureTextIt(it) {
+    measureCtx.font = TEXT_WEIGHT + ' ' + it.font + 'px ' + TEXT_FONT;
+    var w = measureCtx.measureText(it.text || ' ').width;
+    it.w = Math.max(4, w);
+    it.h = it.font * TEXT_LH;
+  }
+
+  function addText() {
+    var it = {
+      id: nextId++, kind: 'text', name: '文字',
+      text: '双击编辑文字', font: 40, color: '#111827',
+      x: 0, y: 0, w: 0, h: 0
+    };
+    measureTextIt(it);
+    if (state.items.length) {
+      it.x = Math.max(0, Math.round((cw - it.w) / 2));
+      it.y = Math.max(0, Math.round((ch - it.h) / 2));
+    }
+    state.items.push(it);
+    state.selected = it.id;
+    renderAll();
+    updateCanvasSize();
+    if (!state.items.length) fitView();
+    textInput.value = it.text;
+    textInput.focus();
+    textInput.select();
+    setStatus('已添加文字：直接输入内容即可替换，拖动可移动，拖右下角或调「选中」滑块改字号。');
+  }
+
+  function setTextProps(it, patch) {
+    if (patch.text !== undefined) it.text = patch.text;
+    if (patch.font !== undefined) it.font = Math.max(6, Math.min(400, patch.font));
+    if (patch.color !== undefined) it.color = patch.color;
+    measureTextIt(it);
+    if (it.kind === 'text' && it.el) {
+      var span = it.el.querySelector('.text-txt');
+      if (span) {
+        span.textContent = it.text;
+        span.style.fontSize = it.font + 'px';
+        span.style.color = it.color;
+      }
+      var sub = imgList.querySelector('.im-item.sel .im-size');
+      if (sub) sub.textContent = layerSub(it);
+    }
+    place(it);
+    updateCanvasSize();
   }
 
   function contentBottom() {
@@ -422,12 +510,13 @@
   // ---------- 排版 ----------
 
   function autoLayout(dir) {
-    if (!state.items.length) return;
+    var images = state.items.filter(function (it) { return it.kind === 'image'; });
+    if (!images.length) { setStatus('还没有图片可拼接：先添加图片（文字不会被自动排列）。', 'error'); return; }
     if (dir === 'v') {
       var targetW = 0;
-      state.items.forEach(function (it) { targetW = Math.max(targetW, it.natW); });
+      images.forEach(function (it) { targetW = Math.max(targetW, it.natW); });
       var y = 0;
-      state.items.forEach(function (it) {
+      images.forEach(function (it) {
         var k = targetW / it.natW;
         it.w = targetW;
         it.h = it.natH * k;
@@ -438,9 +527,9 @@
       listHint.textContent = '自上而下';
     } else {
       var targetH = 0;
-      state.items.forEach(function (it) { targetH = Math.max(targetH, it.natH); });
+      images.forEach(function (it) { targetH = Math.max(targetH, it.natH); });
       var x = 0;
-      state.items.forEach(function (it) {
+      images.forEach(function (it) {
         var k = targetH / it.natH;
         it.h = targetH;
         it.w = it.natW * k;
@@ -450,13 +539,13 @@
       });
       listHint.textContent = '自左向右';
     }
-    state.selected = state.items[0].id;
+    state.selected = images[0].id;
     renderAll();
     updateCanvasSize();
     fitView();
     setStatus(dir === 'v'
-      ? '已竖向拼接 ' + state.items.length + ' 张图片，画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px。'
-      : '已横向拼接 ' + state.items.length + ' 张图片，画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px。', 'success');
+      ? '已竖向拼接 ' + images.length + ' 张图片，画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px。'
+      : '已横向拼接 ' + images.length + ' 张图片，画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px。', 'success');
   }
 
   // ---------- 渲染 ----------
@@ -473,24 +562,54 @@
     stage.innerHTML = '';
     state.items.forEach(function (it, idx) {
       var el = document.createElement('div');
-      el.className = 'img-item';
       el.dataset.id = String(it.id);
       el.style.zIndex = String(idx + 1);
-      var img = document.createElement('img');
-      img.src = it.url;
-      img.alt = it.name;
-      img.draggable = false;
       var handle = document.createElement('span');
       handle.className = 'handle';
       handle.dataset.handle = '1';
-      el.appendChild(img);
+      if (it.kind === 'text') {
+        el.className = 'text-item';
+        var span = document.createElement('span');
+        span.className = 'text-txt';
+        span.textContent = it.text;
+        span.style.fontSize = it.font + 'px';
+        span.style.color = it.color;
+        el.appendChild(span);
+      } else {
+        el.className = 'img-item';
+        var img = document.createElement('img');
+        img.src = it.url;
+        img.alt = it.name;
+        img.draggable = false;
+        el.appendChild(img);
+      }
       el.appendChild(handle);
       el.addEventListener('pointerdown', onItemDown);
+      el.addEventListener('dblclick', onItemDblClick);
       stage.appendChild(el);
       it.el = el;
       place(it);
       el.classList.toggle('sel', it.id === state.selected);
     });
+  }
+
+  function onItemDblClick(e) {
+    var id = Number(e.currentTarget.dataset.id);
+    var it = byId(id);
+    if (!it || it.kind !== 'text') return;
+    select(id);
+    textInput.focus();
+    textInput.select();
+  }
+
+  function layerTitle(it) {
+    if (it.kind === 'text') return String(it.text || '（空文字）');
+    return it.name;
+  }
+
+  function layerSub(it) {
+    if (it.kind === 'text') return Math.round(it.font) + ' px 文字';
+    return it.natW + ' × ' + it.natH;
   }
 
   function renderList() {
@@ -501,13 +620,15 @@
       li.className = 'im-item' + (it.id === state.selected ? ' sel' : '');
       li.dataset.id = String(it.id);
       li.innerHTML =
-        '<div class="im-thumb"><img src="' + it.url + '" alt=""></div>' +
-        '<div class="im-meta"><div class="im-name">' + escapeHtml(it.name) + '</div>' +
-        '<div class="im-size">' + it.natW + ' × ' + it.natH + '</div></div>' +
+        (it.kind === 'text'
+          ? '<div class="im-thumb t">T</div>'
+          : '<div class="im-thumb"><img src="' + it.url + '" alt=""></div>') +
+        '<div class="im-meta"><div class="im-name">' + escapeHtml(layerTitle(it)) + '</div>' +
+        '<div class="im-size">' + escapeHtml(layerSub(it)) + '</div></div>' +
         '<div class="im-acts">' +
         '<button type="button" data-act="up" title="上移一位">↑</button>' +
         '<button type="button" data-act="down" title="下移一位">↓</button>' +
-        '<button type="button" class="del" data-act="del" title="移除这张">×</button>' +
+        '<button type="button" class="del" data-act="del" title="移除这一层">×</button>' +
         '</div>';
       li.addEventListener('click', function (e) {
         var act = e.target && e.target.dataset && e.target.dataset.act;
@@ -526,7 +647,7 @@
       var empty = document.createElement('li');
       empty.className = 'tip';
       empty.style.padding = '8px 2px';
-      empty.textContent = '还没有图片';
+      empty.textContent = '还没有图片或文字';
       imgList.appendChild(empty);
     }
   }
@@ -551,13 +672,31 @@
   function syncSelectionUi() {
     var it = selectedItem();
     var hasSel = !!it;
+    var isText = hasSel && it.kind === 'text';
     scaleRange.disabled = layerUp.disabled = layerDown.disabled = delBtn.disabled = !hasSel;
-    if (it) {
-      var pct = Math.round((it.w / it.natW) * 100);
-      scaleRange.value = String(Math.max(10, Math.min(300, pct)));
-      scaleVal.textContent = scaleRange.value + '%';
+    textGroup.hidden = !isText;
+    selLabel.textContent = isText ? '字号' : '选中';
+    if (isText) {
+      scaleRange.min = '6';
+      scaleRange.max = '400';
+      scaleRange.step = '1';
+      scaleRange.value = String(Math.round(it.font));
+      scaleVal.textContent = Math.round(it.font) + 'px';
+      scaleRange.title = '文字字号（px）';
+      if (document.activeElement !== textInput) textInput.value = it.text;
+      textColor.value = /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#111827';
     } else {
-      scaleVal.textContent = '—';
+      scaleRange.min = '10';
+      scaleRange.max = '300';
+      scaleRange.step = '1';
+      scaleRange.title = '缩放选中图片（按原始尺寸的百分比）';
+      if (it) {
+        var pct = Math.round((it.w / it.natW) * 100);
+        scaleRange.value = String(Math.max(10, Math.min(300, pct)));
+        scaleVal.textContent = scaleRange.value + '%';
+      } else {
+        scaleVal.textContent = '—';
+      }
     }
     Array.prototype.forEach.call(imgList.children, function (li) {
       if (li.dataset.id) li.classList.toggle('sel', Number(li.dataset.id) === state.selected);
@@ -576,13 +715,15 @@
     var idx = indexOf(id);
     if (idx < 0) return;
     var it = state.items[idx];
-    try { URL.revokeObjectURL(it.url); } catch (e) {}
+    if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) {} }
     state.items.splice(idx, 1);
     if (state.selected === id) state.selected = state.items.length ? state.items[Math.min(idx, state.items.length - 1)].id : 0;
     renderAll();
     updateCanvasSize();
     if (state.items.length) fitView();
-    setStatus(state.items.length ? '已移除「' + it.name + '」，剩余 ' + state.items.length + ' 张。' : '已移除全部图片。');
+    setStatus(state.items.length
+      ? '已移除「' + layerTitle(it) + '」，剩 ' + state.items.length + ' 个图层。'
+      : '已移除全部图层。');
   }
 
   function moveItem(idx, delta) {
@@ -592,7 +733,7 @@
     state.items.splice(to, 0, moved);
     renderAll();
     updateCanvasSize();
-    setStatus('已调整「' + moved.name + '」的顺序（第 ' + (to + 1) + ' 位）。');
+    setStatus('已调整「' + layerTitle(moved) + '」的顺序（第 ' + (to + 1) + ' 层）。');
   }
 
   // ---------- 拖动 / 缩放 ----------
@@ -626,22 +767,30 @@
     if (drag.mode === 'move') {
       it.x = drag.x + dx;
       it.y = drag.y + dy;
+    } else if (it.kind === 'text') {
+      // 文字只有字号：高度推字号，宽度随之重算
+      setTextProps(it, { font: Math.max(6, drag.h + dy) / TEXT_LH });
     } else {
       var w = Math.max(8, drag.w + dx);
-      var h = w / drag.aspect;
       it.w = w;
-      it.h = h;
+      it.h = w / drag.aspect;
+      place(it);
     }
     if (state.canvasMode === 'auto') {
-      // 自适应模式下画布左上角固定，图片不能拖出左上边界
+      // 自适应模式下画布左上角固定，图层不能拖出左上边界
       if (it.x < 0) it.x = 0;
       if (it.y < 0) it.y = 0;
     }
     place(it);
     updateCanvasSize();
-    var pct = Math.round((it.w / it.natW) * 100);
-    scaleRange.value = String(Math.max(10, Math.min(300, pct)));
-    scaleVal.textContent = scaleRange.value + '%';
+    if (it.kind === 'text') {
+      scaleRange.value = String(Math.round(it.font));
+      scaleVal.textContent = Math.round(it.font) + 'px';
+    } else {
+      var pct = Math.round((it.w / it.natW) * 100);
+      scaleRange.value = String(Math.max(10, Math.min(300, pct)));
+      scaleVal.textContent = scaleRange.value + '%';
+    }
     e.preventDefault();
   });
 
@@ -649,7 +798,7 @@
     if (!drag) return;
     drag = null;
     updateCanvasSize();
-    setStatus('画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px，共 ' + state.items.length + ' 张图片。');
+    setStatus('画布 ' + Math.round(cw) + ' × ' + Math.round(ch) + ' px，共 ' + state.items.length + ' 个图层。');
   });
 
   window.addEventListener('pointercancel', function () { drag = null; });
@@ -704,7 +853,16 @@
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
       state.items.forEach(function (it) {
-        ctx.drawImage(it.img, it.x, it.y, it.w, it.h);
+        if (it.kind === 'text') {
+          if (!String(it.text || '').trim()) return;
+          ctx.font = TEXT_WEIGHT + ' ' + it.font + 'px ' + TEXT_FONT;
+          ctx.fillStyle = it.color || '#111827';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          ctx.fillText(it.text, it.x, it.y + it.font * (TEXT_LH - 1) / 2);
+        } else {
+          ctx.drawImage(it.img, it.x, it.y, it.w, it.h);
+        }
       });
       var blob = await new Promise(function (resolve, reject) {
         canvas.toBlob(function (b) { b ? resolve(b) : reject(new Error('画布过大，浏览器无法生成 PNG')); }, 'image/png');
@@ -772,15 +930,39 @@
 
   clearBtn.addEventListener('click', function () {
     if (!state.items.length) return;
-    if (!window.confirm('清空全部 ' + state.items.length + ' 张图片？')) return;
-    state.items.forEach(function (it) { try { URL.revokeObjectURL(it.url); } catch (e) {} });
+    if (!window.confirm('清空全部 ' + state.items.length + ' 个图层？')) return;
+    state.items.forEach(function (it) { if (it.url) { try { URL.revokeObjectURL(it.url); } catch (e) {} } });
     state.items = [];
     state.selected = 0;
     drag = null;
     renderAll();
     updateCanvasSize();
     fitView();
-    setStatus('已清空，重新拖入图片即可开始。');
+    setStatus('已清空，重新拖入图片或「添加文字」即可开始。');
+  });
+
+  addTextBtn.addEventListener('click', addText);
+
+  textInput.addEventListener('input', function () {
+    var it = selectedItem();
+    if (!it || it.kind !== 'text') return;
+    setTextProps(it, { text: textInput.value });
+    var nameEl = imgList.querySelector('.im-item.sel .im-name');
+    if (nameEl) nameEl.textContent = layerTitle(it);
+  });
+
+  textInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      textInput.blur();
+      setStatus('文字已更新，导出时会一并画进 PNG。');
+    }
+  });
+
+  textColor.addEventListener('input', function () {
+    var it = selectedItem();
+    if (!it || it.kind !== 'text') return;
+    setTextProps(it, { color: textColor.value });
   });
 
   stackVBtn.addEventListener('click', function () { autoLayout('v'); });
@@ -823,17 +1005,26 @@
   scaleRange.addEventListener('input', function () {
     var it = selectedItem();
     if (!it) return;
-    var pct = Math.max(10, Math.min(300, Number(scaleRange.value) || 100));
     var cx = it.x + it.w / 2;
     var cy = it.y + it.h / 2;
-    it.w = it.natW * pct / 100;
-    it.h = it.natH * pct / 100;
+    if (it.kind === 'text') {
+      var fs = Math.max(6, Math.min(400, Number(scaleRange.value) || 40));
+      setTextProps(it, { font: fs });
+      // 以中心为基准改字号
+      it.x = cx - it.w / 2;
+      it.y = cy - it.h / 2;
+      scaleVal.textContent = Math.round(it.font) + 'px';
+    } else {
+      var pct = Math.max(10, Math.min(300, Number(scaleRange.value) || 100));
+      it.w = it.natW * pct / 100;
+      it.h = it.natH * pct / 100;
+      scaleVal.textContent = pct + '%';
+    }
     // 以中心为基准缩放，视觉上更稳
     it.x = cx - it.w / 2;
     it.y = cy - it.h / 2;
     if (state.canvasMode === 'auto') { if (it.x < 0) it.x = 0; if (it.y < 0) it.y = 0; }
     place(it);
-    scaleVal.textContent = pct + '%';
     updateCanvasSize();
   });
 
