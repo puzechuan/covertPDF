@@ -1,15 +1,16 @@
 # 万能工具箱（Cloudflare Worker）
 
-基于 Cloudflare Workers + `pdf-lib` 的万能工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
+基于 Cloudflare Workers 的万能工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成；另有数字转汉字大写等纯前端小工具。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
 
 ## 页面
 
 | 页面 | 说明 |
 | --- | --- |
-| `/` | 主页面（`public/index.html`），选择「Word 转 PDF」「PDF 合并」「PDF 编辑」或「图片合并」 |
+| `/` | 主页面（`public/index.html`），选择「Word 转 PDF」「PDF 合并」「PDF 编辑」「图片合并」或「数字转大写」 |
 | `/merge-pdf.html` | 多文件合并页面 |
 | `/edit-pdf.html` | 在线编辑页面 |
 | `/merge-image.html` | 图片合并页面（多图拼成一张 PNG） |
+| `/number-to-chinese.html` | 数字转汉字大写（人民币金额大写 / 纯数字大写，纯前端） |
 | `/word-to-pdf.html` | Word 转 PDF 页面 |
 | `/init` | 首次初始化管理员（在该页注册的账号成为管理员，仅一次） |
 | `/login` | 用户名密码登录 / 注册（注册需图片验证码） |
@@ -75,9 +76,17 @@
 
 > 说明：合并结果是一张位图 PNG，文字同样被画进像素（导出后不再可编辑）；画布按像素计算，原始分辨率导出（1:1），缩放只影响预览显示。
 
+### 数字转汉字大写（`/number-to-chinese.html`）
+
+- 输入数字即时转换，两种模式：「金额大写」（元角分，如 `12345.67` → 壹万贰仟叁佰肆拾伍元陆角柒分）与「纯数字大写」（小数点读作「点」）
+- 支持负数、最多 15 位整数 + 2 位小数；自动忽略千分位逗号/空格、全角句号当小数点、去掉末尾的「元/块」
+- 整数部分用 `BigInt` 按四位一节（万、亿、兆）换算，避免大数精度丢失
+- 一键复制结果（`navigator.clipboard`，不支持时回退 `execCommand`），附示例数值快捷按钮与清空按钮
+- 与源站 `daxie.zetai.site` 的转换结果逐条比对一致；纯前端计算，输入内容不上传
+
 ### 用户系统（Cloudflare D1）
 
-所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
+所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、数字转大写、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
 
 - `/init`：首次访问时创建管理员账号（用户名 + 密码，只能初始化一次）。初始化完成后该页面关闭。
 - `/login`：所有用户统一使用用户名 + 密码登录；注册时额外需要图片验证码。不发送邮件。
@@ -189,6 +198,7 @@ public/word-to-pdf.html      Word 转 PDF 页面（内联 CSS/JS）
 public/merge-pdf.html        合并页面（内联 CSS/JS）
 public/edit-pdf.html         编辑页面（内联 CSS/JS）
 public/merge-image.html      图片合并页面（内联 CSS/JS，纯浏览器输出 PNG）
+public/number-to-chinese.html 数字转汉字大写页面（内联 CSS/JS，纯前端）
 public/login.html            登录 / 注册页面
 public/init.html             首次初始化管理员页面（路由 /init）
 public/admin.html            用户管理页面

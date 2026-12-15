@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数字转汉字大写 - 万能工具箱</title>
+  <meta name="description" content="将数字快速转换为人民币大写金额或汉字数字，输入即转，一键复制。" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" href="/favicon.ico" sizes="any">
+  <style>
+    :root {
+      --paper: #f6f3ec;
+      --card: #fffdf9;
+      --ink: #22201c;
+      --muted: #7a7468;
+      --line: #e6dfd2;
+      --accent: #a8322a;
+      --accent-soft: #fbece8;
+      --gold: #b38945;
+      --shadow: 0 10px 30px rgba(66, 51, 31, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(179, 137, 69, 0.09), transparent 32%),
+        radial-gradient(circle at 88% 92%, rgba(168, 50, 42, 0.07), transparent 30%),
+        var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .back {
+      position: absolute;
+      top: 18px;
+      left: 20px;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+    }
+    .back a { color: var(--muted); text-decoration: none; transition: color 0.18s; }
+    .back a:hover { color: var(--accent); }
+
+    .page {
+      width: min(680px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 56px 0 40px;
+    }
+
+    .hero { text-align: center; margin-bottom: 28px; }
+
+    .seal {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 16px;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      color: var(--accent);
+      font-family: "Songti SC", "STSong", "SimSun", serif;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: 1px;
+      transform: rotate(-4deg);
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(26px, 5vw, 34px);
+      letter-spacing: 2px;
+    }
+
+    .hero p { margin: 0; color: var(--muted); font-size: 14px; letter-spacing: 1px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 28px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+
+    .input-wrap { position: relative; }
+
+    input {
+      width: 100%;
+      padding: 15px 46px 15px 16px;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 20px;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      transition: border-color 0.18s, box-shadow 0.18s;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    input::placeholder { color: #b6b0a4; }
+
+    .clear-btn {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .clear-btn:hover { background: var(--paper); color: var(--ink); }
+
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chip {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+    .mode-switch {
+      display: flex;
+      gap: 4px;
+      margin: 24px 0 20px;
+      padding: 4px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    .mode {
+      flex: 1;
+      border: 0;
+      border-radius: 7px;
+      padding: 9px 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .mode.active {
+      background: #fff;
+      color: var(--accent);
+      box-shadow: 0 2px 8px rgba(66, 51, 31, 0.08);
+    }
+
+    .output {
+      border-top: 1px dashed var(--line);
+      padding-top: 22px;
+      text-align: center;
+    }
+
+    .output-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 2px;
+      margin-bottom: 14px;
+    }
+
+    .live-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-left: 6px;
+      border-radius: 50%;
+      background: #5c9b6b;
+      vertical-align: middle;
+    }
+
+    .result {
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      font-family: "Songti SC", "STSong", "SimSun", serif;
+      font-size: clamp(22px, 4.6vw, 30px);
+      font-weight: 700;
+      line-height: 1.5;
+      letter-spacing: 2px;
+      word-break: break-word;
+      color: var(--accent);
+    }
+
+    .result.is-error {
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 500;
+      color: #b42318;
+      letter-spacing: 0;
+    }
+
+    .hint { margin: 6px 0 18px; font-size: 12px; color: var(--muted); }
+
+    .copy-btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 28px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: background 0.18s, transform 0.18s;
+    }
+
+    .copy-btn:hover { background: #8e2821; }
+    .copy-btn:active { transform: scale(0.97); }
+    .copy-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+    .reference { text-align: center; margin-top: 28px; }
+    .reference h2 { font-size: 13px; color: var(--muted); letter-spacing: 2px; margin: 0 0 12px; font-weight: 600; }
+
+    .digit-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: "Songti SC", "STSong", "SimSun", serif;
+      font-size: 18px;
+      color: var(--gold);
+    }
+
+    .digit-row span {
+      width: 34px;
+      height: 34px;
+      line-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .reference p { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+
+    footer { text-align: center; margin-top: 32px; font-size: 12px; color: #a39c8f; line-height: 1.8; }
+
+    @media (max-width: 520px) {
+      .back { position: static; padding: 14px 0 0 16px; }
+      .page { padding-top: 20px; }
+      .card { padding: 20px 18px; }
+      .result { font-size: 22px; }
+    }
+  </style>
+  <style>body.auth-gate { visibility: hidden; }</style>
+</head>
+<body class="auth-gate">
+  <nav class="back"><a href="/">← 返回万能工具箱</a></nav>
+
+  <main class="page">
+    <header class="hero">
+      <div class="seal" aria-hidden="true">大写</div>
+      <h1>数字转汉字大写</h1>
+      <p>金额大写 · 纯数字大写，输入即转</p>
+    </header>
+
+    <section class="card">
+      <div class="field">
+        <label for="numberInput">输入数字</label>
+        <div class="input-wrap">
+          <input id="numberInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="例如 12345.67" value="" />
+          <button id="clearBtn" class="clear-btn" type="button" aria-label="清空输入">×</button>
+        </div>
+        <div class="examples">
+          <span>试试：</span>
+          <button class="chip" type="button" data-value="12345.67">12345.67</button>
+          <button class="chip" type="button" data-value="1000000">1000000</button>
+          <button class="chip" type="button" data-value="0.5">0.5</button>
+          <button class="chip" type="button" data-value="-88.8">-88.8</button>
+        </div>
+      </div>
+
+      <div class="mode-switch" role="tablist" aria-label="转换模式">
+        <button class="mode active" type="button" data-mode="amount" role="tab" aria-selected="true">金额大写</button>
+        <button class="mode" type="button" data-mode="plain" role="tab" aria-selected="false">纯数字大写</button>
+      </div>
+
+      <div class="output">
+        <div class="output-label">转换结果 <span class="live-dot" aria-hidden="true"></span></div>
+        <div id="result" class="result" aria-live="polite">等待输入…</div>
+        <p id="hint" class="hint">支持负数与最多两位小数，自动忽略千分位逗号</p>
+        <button id="copyBtn" class="copy-btn" type="button" disabled>复制结果</button>
+      </div>
+    </section>
+
+    <section class="reference">
+      <h2>大写数字对照</h2>
+      <div class="digit-row">
+        <span>零</span><span>壹</span><span>贰</span><span>叁</span><span>肆</span>
+        <span>伍</span><span>陆</span><span>柒</span><span>捌</span><span>玖</span>
+      </div>
+      <p>单位：拾 · 佰 · 仟 · 万 · 亿 · 兆　｜　金额：元 · 角 · 分 · 整</p>
+    </section>
+
+    <footer>纯前端计算，输入内容不会上传 · 金额大写按「元角分」读法输出，金额超过 15 位整数请分段处理</footer>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+    var SMALL_UNITS = ['', '拾', '佰', '仟'];
+    var SECTION_UNITS = ['', '万', '亿', '兆'];
+
+    // 把 0~9999 转换为汉字（内部用 Number 即可，安全）
+    function sectionToChinese(value) {
+      var n = value;
+      var result = '';
+      var pendingZero = false;
+      for (var i = 0; i < 4; i++) {
+        var digit = n % 10;
+        n = Math.floor(n / 10);
+        if (digit === 0) {
+          if (result !== '') pendingZero = true;
+        } else {
+          if (pendingZero) {
+            result = '零' + result;
+            pendingZero = false;
+          }
+          result = DIGITS[digit] + SMALL_UNITS[i] + result;
+        }
+      }
+      return result;
+    }
+
+    // 整数部分 -> 汉字（BigInt 避免大数精度丢失）
+    function integerToChinese(big) {
+      if (big === 0n) return '零';
+
+      var sections = [];
+      var n = big;
+      while (n > 0n) {
+        sections.push(Number(n % 10000n));
+        n /= 10000n;
+      }
+
+      var result = '';
+      var prevIndex = null;
+      for (var i = sections.length - 1; i >= 0; i--) {
+        var sec = sections[i];
+        if (sec === 0) continue;
+        var part = sectionToChinese(sec) + (SECTION_UNITS[i] || '');
+        // 跨节有空位、或本节不足一千时，节前补“零”
+        if (prevIndex !== null && (prevIndex > i + 1 || sec < 1000)) {
+          part = '零' + part;
+        }
+        result += part;
+        prevIndex = i;
+      }
+      return result || '零';
+    }
+
+    function toAmountChinese(normalized) {
+      var negative = normalized.charAt(0) === '-';
+      var body = negative ? normalized.slice(1) : normalized;
+      var pieces = body.split('.');
+      var intStr = pieces[0];
+      var fraction = pieces[1] || '';
+      var jiao = fraction.charAt(0) || '0';
+      var fen = fraction.charAt(1) || '0';
+
+      var result = integerToChinese(BigInt(intStr)) + '元';
+      if (jiao === '0' && fen === '0') {
+        result += '整';
+      } else {
+        if (jiao !== '0') {
+          result += DIGITS[Number(jiao)] + '角';
+        } else if (fen !== '0') {
+          result += '零';
+        }
+        if (fen !== '0') result += DIGITS[Number(fen)] + '分';
+        else result += '整';
+      }
+      return (negative ? '负' : '') + result;
+    }
+
+    function toPlainChinese(normalized) {
+      var negative = normalized.charAt(0) === '-';
+      var body = negative ? normalized.slice(1) : normalized;
+      var pieces = body.split('.');
+      var result = integerToChinese(BigInt(pieces[0]));
+      if (pieces[1]) {
+        result += '点';
+        for (var i = 0; i < pieces[1].length; i++) {
+          result += DIGITS[Number(pieces[1].charAt(i))];
+        }
+      }
+      return (negative ? '负' : '') + result;
+    }
+
+    // 清理输入并校验：最多 15 位整数 + 2 位小数
+    function normalize(raw) {
+      var s = raw.normalize('NFKC').trim()
+        .replace(/[,，\s]/g, '')
+        .replace(/。/g, '.')
+        .replace(/[元块]$/g, '');
+      if (!s) return null;
+      if (s.charAt(0) === '.') s = '0' + s;
+      if (s.charAt(s.length - 1) === '.') s = s.slice(0, -1);
+      s = s.replace(/^(-?)0+(\d)/, '$1$2');
+      if (!/^-?\d{1,15}(\.\d{1,2})?$/.test(s)) return null;
+      return s;
+    }
+
+    var input = document.getElementById('numberInput');
+    var resultEl = document.getElementById('result');
+    var hintEl = document.getElementById('hint');
+    var copyBtn = document.getElementById('copyBtn');
+    var mode = 'amount';
+    var currentText = '';
+
+    function render() {
+      var normalized = normalize(input.value);
+      if (!normalized) {
+        currentText = '';
+        resultEl.textContent = input.value.trim() ? '请输入有效数字（最多 15 位整数、2 位小数）' : '等待输入…';
+        resultEl.classList.toggle('is-error', !!input.value.trim());
+        hintEl.textContent = '支持负数与最多两位小数，自动忽略千分位逗号';
+        copyBtn.disabled = true;
+        return;
+      }
+
+      currentText = mode === 'amount' ? toAmountChinese(normalized) : toPlainChinese(normalized);
+      resultEl.textContent = currentText;
+      resultEl.classList.remove('is-error');
+      hintEl.textContent = mode === 'amount' ? '人民币大写 · 元角分' : '纯汉字数字 · 小数点读作“点”';
+      copyBtn.disabled = false;
+    }
+
+    function copy() {
+      if (!currentText) return;
+      var done = function () {
+        copyBtn.textContent = '已复制 ✓';
+        setTimeout(function () { copyBtn.textContent = '复制结果'; }, 1500);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(currentText).then(done, fallback);
+      } else {
+        fallback();
+      }
+      function fallback() {
+        var area = document.createElement('textarea');
+        area.value = currentText;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+        document.body.removeChild(area);
+      }
+    }
+
+    input.addEventListener('input', render);
+
+    document.getElementById('clearBtn').addEventListener('click', function () {
+      input.value = '';
+      render();
+      input.focus();
+    });
+
+    document.querySelectorAll('.chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        input.value = chip.dataset.value;
+        render();
+        input.focus();
+      });
+    });
+
+    document.querySelectorAll('.mode').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        mode = btn.dataset.mode;
+        document.querySelectorAll('.mode').forEach(function (b) {
+          var active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        render();
+      });
+    });
+
+    copyBtn.addEventListener('click', copy);
+
+    render();
+  })();
+  </script>
+  <script src="/gate.js"></script>
+  <script>
+  requireAuth().then(function (ok) { if (ok) document.body.classList.remove('auth-gate'); });
+  </script>
+  <script src="/user-menu.js"></script>
+</body>
+</html>

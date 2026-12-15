@@ -25,7 +25,7 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     line-height: 1.6;
   }
-  .wrap { max-width: 1200px; margin: 0 auto; padding: 48px 20px 32px; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 48px 20px 32px; }
   header { text-align: center; margin-bottom: 32px; }
   .badge {
     display: inline-block; padding: 4px 12px; border-radius: 999px;
@@ -34,8 +34,8 @@
   }
   h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.5px; }
   header p { margin: 0; color: var(--muted); font-size: 14px; }
-  /* 宽屏一行放四个卡片，窄屏自动降为两列 / 一列 */
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  /* 宽屏一行放全部卡片，窄屏按 3 列 → 2 列 → 1 列递减 */
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .tool {
     background: var(--card); border: 1px solid var(--line); border-radius: 14px;
     padding: 20px; box-shadow: 0 10px 30px rgba(17, 24, 39, 0.05);
@@ -62,10 +62,13 @@
   .note {
     margin-top: 28px; text-align: center; color: #9ca3af; font-size: 12px;
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 1279px) {
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 899px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 620px) {
+  @media (max-width: 599px) {
     .wrap { padding: 36px 14px 28px; }
     .grid { grid-template-columns: 1fr; gap: 14px; }
   }
@@ -76,7 +79,7 @@
 <div class="wrap">
   <header>
     <h1>万能工具箱</h1>
-    <p>转换、编辑 PDF，合并 PDF 与图片，打开文件即可开始</p>
+    <p>PDF、图片与文字小工具，打开即可使用</p>
   </header>
 
   <div class="grid">
@@ -152,9 +155,26 @@
       </ul>
       <a class="btn" href="/merge-image">开始合并 →</a>
     </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+          <path d="M9 7.8 12 12l3-4.2"></path><path d="M12 12v4.6"></path><path d="M9.6 12.8h4.8"></path><path d="M9.6 15.2h4.8"></path>
+        </svg>
+      </div>
+      <h2>数字转大写</h2>
+      <p>数字转人民币大写或汉字数字。</p>
+      <ul>
+        <li>输入即转，支持负数与小数</li>
+        <li>金额大写、纯数字大写</li>
+        <li>一键复制结果，不上传数据</li>
+      </ul>
+      <a class="btn" href="/number-to-chinese">开始转换 →</a>
+    </section>
   </div>
 
-  <div class="note">转换、合并与编辑都在本机浏览器完成，文件不会上传；关闭页面后内容不会保留</div>
+  <div class="note">所有工具都在本机浏览器完成，文件不会上传；关闭页面后内容不会保留</div>
 </div>
 <script src="/gate.js"></script>
 <script>
