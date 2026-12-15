@@ -152,7 +152,7 @@
 <div class="wrap">
   <header>
     <h1>Word 转 PDF</h1>
-    <p><a href="/" style="color:var(--accent);text-decoration:none">← 返回 PDF 工具箱</a></p>
+    <p><a href="/" style="color:var(--accent);text-decoration:none">← 返回万能工具箱</a></p>
   </header>
 
   <div class="card">
@@ -787,7 +787,7 @@
       await tick();
 
       var pdf = await window.PDFLib.PDFDocument.create();
-      pdf.setProducer('PDF 工具箱');
+      pdf.setProducer('万能工具箱');
       pdf.setTitle(baseName(state.file.name));
 
       var done = 0;

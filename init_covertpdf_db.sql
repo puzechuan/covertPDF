@@ -1,4 +1,4 @@
--- PDF 工具箱 · D1 初始化脚本
+-- 万能工具箱 · D1 初始化脚本
 -- 数据库：covertpdf-db
 -- 用法：npx wrangler d1 execute covertpdf-db --local  --file=./init_covertpdf_db.sql
 --       npx wrangler d1 execute covertpdf-db --remote --file=./init_covertpdf_db.sql

@@ -1,6 +1,6 @@
-# PDF 工具箱（Cloudflare Worker）
+# 万能工具箱（Cloudflare Worker）
 
-基于 Cloudflare Workers + `pdf-lib` 的 PDF 工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
+基于 Cloudflare Workers + `pdf-lib` 的万能工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
 
 ## 页面
 
