@@ -659,7 +659,13 @@
     });
   }
 
+  var MIN_ROWS = 4;
   function blankRow() { return { m: '', d: '', content: '', count: '1', amount: '' }; }
+  function emptyRow() { return { m: '', d: '', content: '', count: '', amount: '' }; }
+  // 报销单明细固定至少保留 4 行，没有内容的用空行占位（导出与打印同样保留）
+  function padRowsToMin() {
+    while (state.rows.length < MIN_ROWS) state.rows.push(emptyRow());
+  }
 
   function renderRows() {
     var body = $('sheetBody');
@@ -694,7 +700,7 @@
       });
       tr.querySelector('.del').addEventListener('click', function () {
         state.rows.splice(idx, 1);
-        if (!state.rows.length) state.rows.push(blankRow());
+        padRowsToMin();
         renderRows(); renderTotals(); syncButtons();
       });
       body.appendChild(tr);
@@ -982,7 +988,8 @@
     if (trs.length < 5) throw new Error('模板表格结构异常');
     var proto = trs[2], totalRow = trs[3];
 
-    var rows = state.rows.length ? state.rows : [blankRow()];
+    var rows = state.rows.slice();
+    while (rows.length < MIN_ROWS) rows.push(emptyRow());
     var remarkText = state.remark || '';
     rows.forEach(function (row, idx) {
       var clone = proto.cloneNode(true);
@@ -1174,6 +1181,8 @@
         amount: (g.cents / 100).toFixed(2), thumb: g.thumb || ''
       };
     });
+    var mergedRows = state.rows.length;
+    padRowsToMin();
     // 报销单日期取所选发票中最新的开票日期
     var latest = null, latestKey = '';
     picked.forEach(function (f) {
@@ -1192,12 +1201,12 @@
       var t = todayParts(); $('fYear').value = t.y; $('fMonth').value = t.m; $('fDay').value = t.d;
     }
     renderRows(); renderThumbs();
-    showMsg('已生成 ' + state.rows.length + ' 行明细（同类发票已合并、金额相加），可直接修改任意单元格；报销单日期已取最新发票日期。');
+    showMsg('已生成 ' + mergedRows + ' 行明细（同类发票已合并、金额相加；报销单不足 4 行已补空行），可直接修改任意单元格；报销单日期已取最新发票日期。');
   });
 
   $('addRowBtn').addEventListener('click', function () { state.rows.push(blankRow()); renderRows(); });
   $('clearRowsBtn').addEventListener('click', function () {
-    state.rows = [blankRow()]; state.remark = ''; renderRows(); renderThumbs(); showMsg('');
+    state.rows = []; padRowsToMin(); state.remark = ''; renderRows(); renderThumbs(); showMsg('');
   });
   $('exportPdfBtn').addEventListener('click', exportPdf);
   $('exportDocxBtn').addEventListener('click', exportDocx);
@@ -1205,7 +1214,7 @@
 
   var t0 = todayParts();
   $('fYear').value = t0.y; $('fMonth').value = t0.m; $('fDay').value = t0.d;
-  state.rows = [blankRow()];
+  state.rows = []; padRowsToMin();
   renderRows(); renderFiles(); syncButtons();
 })();
 </script>
