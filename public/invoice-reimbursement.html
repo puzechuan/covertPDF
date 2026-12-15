@@ -1080,11 +1080,40 @@
   $('generateBtn').addEventListener('click', function () {
     var picked = state.files.filter(function (f) { return f.include && f.status === '完成'; });
     if (!picked.length) { showMsg('请先勾选至少一个识别完成的文件。', true); return; }
-    state.rows = picked.map(function (f) {
+    function dateKey(f) {
+      if (!f.date) return '';
+      var y = String(f.date.y || '').replace(/\D/g, '');
+      var mo = String(f.date.m || '').replace(/\D/g, '');
+      var da = String(f.date.d || '').replace(/\D/g, '');
+      if (y.length !== 4 || !mo || !da) return '';
+      return y + pad2(Number(mo)) + pad2(Number(da));
+    }
+    // 同类发票（报销内容相同，如打车票一类、高铁票一类）合并为一行：
+    // 金额相加、单据张数累加、日期取该类中最新的开票日期；内容为空的各自保留一行
+    var groups = [], byKey = {};
+    picked.forEach(function (f, idx) {
+      var content = String(f.content || '').trim();
+      var key = content || ('__single_' + idx);
+      var g = byKey[key];
+      if (!g) {
+        g = byKey[key] = { content: content, cents: 0, count: 0, dateKey: '', date: null, thumb: '' };
+        groups.push(g);
+      }
+      var n = Number(normalizeAmount(f.amount));
+      if (isFinite(n)) g.cents += Math.round(n * 100);
+      g.count += 1;
+      if (!g.thumb && f.thumb) g.thumb = f.thumb;
+      var dk = dateKey(f);
+      if (dk && (!g.dateKey || dk > g.dateKey)) {
+        g.dateKey = dk;
+        g.date = { y: dk.slice(0, 4), m: dk.slice(4, 6), d: dk.slice(6, 8) };
+      }
+    });
+    state.rows = groups.map(function (g) {
       return {
-        m: (f.date && f.date.m) || '', d: (f.date && f.date.d) || '',
-        content: f.content || '', count: '1', amount: normalizeAmount(f.amount),
-        thumb: f.thumb || ''
+        m: (g.date && g.date.m) || '', d: (g.date && g.date.d) || '',
+        content: g.content, count: String(g.count),
+        amount: (g.cents / 100).toFixed(2), thumb: g.thumb || ''
       };
     });
     // 报销单日期取所选发票中最新的开票日期
@@ -1105,7 +1134,7 @@
       var t = todayParts(); $('fYear').value = t.y; $('fMonth').value = t.m; $('fDay').value = t.d;
     }
     renderRows(); renderThumbs();
-    showMsg('已生成 ' + state.rows.length + ' 行明细，可直接修改任意单元格；报销单日期已取最新发票日期。');
+    showMsg('已生成 ' + state.rows.length + ' 行明细（同类发票已合并、金额相加），可直接修改任意单元格；报销单日期已取最新发票日期。');
   });
 
   $('addRowBtn').addEventListener('click', function () { state.rows.push(blankRow()); renderRows(); });
