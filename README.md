@@ -101,7 +101,7 @@
 
 ### 用户系统（Cloudflare D1）
 
-所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、发票识别报销单、数字转大写、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
+所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、发票识别报销单、数字转大写、用户管理）都需要登录后才能使用。页面加载时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。除 `/login`、`/init`、favicon 与 `/auth/*` 外，**所有静态资源（页面、`/vendor/` 库、`/templates/` 模板）都由 Worker 先校验登录 Cookie 再转发给 assets**：未登录访问页面返回 302 跳转 `/login`，直接下载文件（如 `/templates/reimbursement-template.docx`）返回 401，避免绕过登录盗刷流量；受保护资源响应带 `Cache-Control: private` 私有缓存头。保留的 `/merge` 接口同样在服务端校验登录态，未登录返回 401。
 
 - `/init`：首次访问时创建管理员账号（用户名 + 密码，只能初始化一次）。初始化完成后该页面关闭。
 - `/login`：所有用户统一使用用户名 + 密码登录；注册时额外需要图片验证码。不发送邮件。
@@ -152,7 +152,7 @@ npm run deploy
 
 ### `GET /`、`/merge-pdf.html`、`/edit-pdf.html`、`/word-to-pdf.html`
 
-由 `public/` 下的静态资源直接提供（不经 Worker）；编辑页所需的 `/vendor/` 资源同理。
+由 `public/` 下的静态资源提供；因 `[assets] run_worker_first = true` 且绑定了 `ASSETS`，Worker 会先校验登录态再经 `env.ASSETS.fetch` 返回（未登录页面跳 `/login`、文件返回 401）。`/vendor/`、`/templates/` 资源同样受保护；仅 `/login`、`/init`、favicon、`/auth/*`、`/health` 公开。
 
 ### `POST /merge`（可选，网页端已不使用）
 

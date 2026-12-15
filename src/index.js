@@ -10,6 +10,38 @@ const COOKIE_NAME = 'pdf_session';
 const SESSION_SECONDS = 7 * 24 * 60 * 60;
 const CODE_SECONDS = 5 * 60;
 
+// 无需登录即可访问的静态页面与图标（登录、初始化、图标）
+const PUBLIC_STATIC_PATHS = new Set([
+  '/login',
+  '/login.html',
+  '/init',
+  '/init.html',
+  '/favicon.ico',
+  '/favicon.svg',
+]);
+
+function isHtmlPagePath(pathname) {
+  if (pathname === '/' || pathname === '') return true;
+  if (/\.html?$/i.test(pathname)) return true;
+  // 无扩展名的路径按页面处理（Cloudflare assets 会把 /word-to-pdf 映射到 word-to-pdf.html）
+  return !/\.[^/]+$/.test(pathname);
+}
+
+// 受登录保护的静态资源统一走这里转发给 ASSETS，并加上私有缓存头，避免被共享缓存绕过鉴权复用
+async function serveProtectedAsset(request, env, pathname) {
+  const response = await env.ASSETS.fetch(request);
+  const headers = new Headers(response.headers);
+  // 第三方库体积较大，允许登录用户的浏览器缓存；页面与模板文件不缓存
+  const longCache = pathname.startsWith('/vendor/') || pathname.startsWith('/favicon');
+  headers.set('Cache-Control', longCache ? 'private, max-age=86400' : 'private, no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 // 首次请求时自动建表，同一 isolate 内只执行一次。
 // 注意：这里只用一个布尔标记，不能缓存 Promise —— 缓存的 Promise 一旦被后续请求 await，
 // 就会触发 "This promise was created by a request that has since ended" 错误
@@ -538,6 +570,37 @@ export default {
       return json({ ok: true, service: 'covert-pdf', db: !!env.DB });
     }
 
-    return json({ error: 'Not Found' }, 404);
+    // ---------- 静态资源：默认要求登录，防止未登录直接下载模板/第三方库盗刷流量 ----------
+    if (!env.ASSETS) return json({ error: 'Not Found' }, 404);
+    const assetPath = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+    if (PUBLIC_STATIC_PATHS.has(assetPath)) {
+      return serveProtectedAsset(request, env, assetPath);
+    }
+    if (!env.DB) return json({ error: '数据库未配置。' }, 500);
+    try {
+      await ensureSchema(env);
+    } catch (error) {
+      return json({ error: `数据库初始化失败：${String(error?.message || error)}` }, 500);
+    }
+    const user = await currentUser(request, env);
+    if (!user) {
+      if ((request.method === 'GET' || request.method === 'HEAD') && isHtmlPagePath(assetPath)) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: '/login', 'Cache-Control': 'no-store' },
+        });
+      }
+      return new Response('请先登录后访问。', {
+        status: 401,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    if ((assetPath === '/admin' || assetPath === '/admin.html') && user.role !== 'admin') {
+      return new Response('需要管理员权限。', {
+        status: 403,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
+    return serveProtectedAsset(request, env, assetPath);
   },
 };

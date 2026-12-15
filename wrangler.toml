@@ -5,6 +5,8 @@ compatibility_date = "2026-11-25"
 # 页面与图标由静态资源直接提供，Worker 只处理 /merge 与 /health。
 [assets]
 directory = "./public/"
+binding = "ASSETS"
+run_worker_first = true
 
 # 让 Worker 以文本模块方式引入唯一的初始化 SQL
 [[rules]]
