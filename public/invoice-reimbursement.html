@@ -336,16 +336,29 @@
 
   /* ---------- 发票文本解析 ---------- */
   function parseAmountFromText(t) {
+    // 金额格式约束：普通小数或千分位，且不能是更长数字串（如 20 位发票号码）的一部分
+    var AMT = '(?:\\d{1,3}(?:,\\d{3})+|\\d{1,9})(?:\\.\\d{1,2})?';
     var list = [];
-    function push(m) { if (m) { var n = Number(m[1].replace(/,/g, '')); if (isFinite(n) && n > 0) list.push(n); } }
-    push(t.match(/小写[^\d]{0,12}([\d,]+(?:\.\d{1,2})?)/));
-    push(t.match(/价税合计[^\d]{0,45}([\d,]+(?:\.\d{1,2})?)/));
-    push(t.match(/合\s*计[^\d]{0,15}([\d,]+(?:\.\d{1,2})?)/));
-    var re = /[¥￥]\s*([\d,]+(?:\.\d{1,2})?)/g, m;
-    while ((m = re.exec(t))) { var n = Number(m[1].replace(/,/g, '')); if (isFinite(n) && n > 0) list.push(n); }
+    function push(m) {
+      if (!m) return;
+      var n = Number(String(m[1]).replace(/,/g, ''));
+      if (isFinite(n) && n > 0 && n < 1e9) list.push(n);
+    }
+    function find(re) { var m = t.match(re); return m; }
+    // 优先「价税合计（小写）」：数电票常把标签和值拆散、甚至隔着发票号码
+    push(find(new RegExp('小\\s*写\\s*[)）]?\\s*[¥￥]?\\s*(' + AMT + ')(?!\\d)')));
+    push(find(new RegExp('价\\s*税\\s*合\\s*计[^\\d]{0,30}?[¥￥]?\\s*(' + AMT + ')(?!\\d)')));
+    // ¥ 金额（¥ 可能在金额前，也可能在金额后）
+    var re = new RegExp('[¥￥]\\s*(' + AMT + ')(?!\\d)', 'g'), m;
+    while ((m = re.exec(t))) push(m);
+    var re2 = new RegExp('(?:^|[^\\d.,])(' + AMT + ')\\s*[¥￥]', 'g');
+    while ((m = re2.exec(t))) push(m);
+    // 合计金额（不含税），仅作兜底
+    push(find(new RegExp('合\\s*计[^\\d]{0,12}(?:[¥￥])?\\s*(' + AMT + ')(?!\\d)')));
     if (!list.length) {
-      var re2 = /(?:^|[^\d])(\d{1,10}\.\d{2})(?!\d)/g;
-      while ((m = re2.exec(t))) list.push(Number(m[1]));
+      // 最后兜底：取文本里形如 x.xx 的金额，排除长数字串
+      var re3 = /(?:^|[^\d.,])(\d{1,9}\.\d{2})(?!\d)/g;
+      while ((m = re3.exec(t))) { var n = Number(m[1]); if (isFinite(n) && n > 0) list.push(n); }
     }
     return list.length ? Math.max.apply(null, list) : null;
   }
@@ -357,23 +370,47 @@
     if (m) return '差旅-高铁票（' + m[1] + '至' + m[2] + '）';
     return '差旅-高铁票';
   }
+  function parseItemNames(t) {
+    // 数电票/电子发票的明细行：*类别*项目名称，后面跟着若干数值列；
+    // 项目名称较长时会换行，后半段可能落在数值列之后（例如 “*交通运输服务*客运服 … 务费”）
+    var re = /\*\s*([^*\s]{1,16})\s*\*\s*([\u4e00-\u9fa5A-Za-z0-9()（）·]{1,30})/g;
+    var hits = [], m;
+    while ((m = re.exec(t))) hits.push({ idx: m.index, end: re.lastIndex, cat: m[1], name: m[2] });
+    var stopRe = /合\s*计|价\s*税\s*合\s*计|价税合计|备\s*注|开票人|出行人/;
+    var names = [];
+    for (var i = 0; i < hits.length; i++) {
+      var cur = hits[i];
+      var segEnd = (i + 1 < hits.length) ? hits[i + 1].idx : t.length;
+      var seg = t.slice(cur.end, segEnd);
+      var stop = seg.search(stopRe);
+      if (stop >= 0) seg = seg.slice(0, stop);
+      // 去掉数值/税率/符号，剩下的短中文词就是换行拆开的名称后缀
+      var tail = seg.replace(/[-+]?\d[\d,.]*\s*%?/g, ' ').replace(/[¥￥]/g, ' ')
+        .replace(/[^A-Za-z\u4e00-\u9fa5()（）·]+/g, ' ').trim();
+      var suffix = '';
+      if (/^[\u4e00-\u9fa5]{1,6}$/.test(tail) &&
+          !/^(合计|备注|名称|项目名称|税率|税额|单价|数量|金额|开票人|出行人|规格型号)$/.test(tail)) {
+        suffix = tail;
+      }
+      /* 若名称本身已完整（数值后没有续词）就保持不变 */
+      var name = (cur.name + suffix).trim() || cur.cat;
+      if (name && names.indexOf(name) < 0) names.push(name);
+    }
+    return names;
+  }
   function parseContentFromText(t) {
     var rail = parseRailContent(t);
     if (rail) return rail;
-    var items = [], re = /\*([^*\n]{1,12})\*([^\n*]{1,30})/g, m;
-    while ((m = re.exec(t))) {
-      var s = (m[1] + m[2]).trim();
-      if (s && !/^\d+$/.test(s) && items.indexOf(s) < 0) items.push(s);
-    }
+    var items = parseItemNames(t);
     if (!items.length) {
-      var pm = t.match(/(?:项目名称|货物或应税劳务、服务名称|服务名称|项目)[:：\s]*([\u4e00-\u9fa5A-Za-z0-9*·、（）()]{2,40})/);
+      var pm = t.match(/(?:项目名称|货物或应税劳务、服务名称|服务名称)[:：\s]*([\u4e00-\u9fa5A-Za-z0-9*·、（）()]{2,40})/);
       if (pm) items.push(pm[1].trim());
     }
     var content = items.slice(0, 3).join('、').slice(0, 60)
       .replace(/[¥￥]\s*[\d,]+(?:\.\d+)?/g, '')
-      .replace(/(?:价税合计|销售方|购买方|备注|开票日期|发票号码|发票代码|大小写|合计).*$/g, '')
+      .replace(/(?:价税合计|销售方|购买方|备注|开票日期|发票号码|发票代码|大写|小写|合计|项目名称|规格型号|税率).*$/g, '')
       .replace(/\s+/g, '').replace(/[、,：:*#]+$/g, '');
-    if (/客运|高铁|火车|动车|机票|航空|网约车|出租|铁路/.test(content)) content = '差旅-' + content.replace(/^差旅-/, '');
+    if (/客运|高铁|火车|动车|机票|航空|网约车|出租|铁路|旅客运输/.test(content)) content = '差旅-' + content.replace(/^差旅-/, '');
     else if (/住宿|酒店|旅馆/.test(content)) content = '差旅-' + content.replace(/^差旅-/, '');
     return content;
   }
