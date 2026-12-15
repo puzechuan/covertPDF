@@ -349,7 +349,17 @@
     }
     return list.length ? Math.max.apply(null, list) : null;
   }
+  function parseRailContent(t) {
+    // 铁路电子客票（高铁/动车票）：没有货物明细行，按“出发站 到达站”生成报销内容
+    if (!/铁路电子客票|中国铁路|12306|电子客票号/.test(t)) return '';
+    var m = t.match(/(?:^|[^\u4e00-\u9fa5])([\u4e00-\u9fa5]{2,6}?)站\s*([\u4e00-\u9fa5]{2,6}?)站/);
+    if (!m) m = t.match(/([\u4e00-\u9fa5]{2,6}?)站([\u4e00-\u9fa5]{2,6}?)站/);
+    if (m) return '差旅-高铁票（' + m[1] + '至' + m[2] + '）';
+    return '差旅-高铁票';
+  }
   function parseContentFromText(t) {
+    var rail = parseRailContent(t);
+    if (rail) return rail;
     var items = [], re = /\*([^*\n]{1,12})\*([^\n*]{1,30})/g, m;
     while ((m = re.exec(t))) {
       var s = (m[1] + m[2]).trim();
@@ -395,7 +405,9 @@
   function parseInvoice(raw) {
     var t = normalizeOcrText(raw).replace(/[ \t]+/g, ' ');
     var date = null;
-    var m = t.match(/(20\d{2})\s*[年\-\/.]\s*(\d{1,2})\s*[月\-\/.]\s*(\d{1,2})/);
+    // 优先取“开票日期”，避免高铁票等票面上先出现乘车日期导致取错
+    var m = t.match(/开\s*票\s*日\s*期\s*[:：]?\s*(20\d{2})\s*[年\-\/.]\s*(\d{1,2})\s*[月\-\/.]\s*(\d{1,2})/);
+    if (!m) m = t.match(/(20\d{2})\s*[年\-\/.]\s*(\d{1,2})\s*[月\-\/.]\s*(\d{1,2})/);
     if (m) date = { y: m[1], m: pad2(Number(m[2])), d: pad2(Number(m[3])) };
     var amount = parseAmountFromText(t);
     return {
@@ -418,8 +430,14 @@
   async function pdfPages(buf, onPage) {
     if (!window.pdfjsLib) throw new Error('PDF 组件未加载，请刷新页面');
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
-    // pdf.js 会把传入的 buffer detach，调用方可能复用同一份，这里传副本
-    var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    // pdf.js 会把传入的 buffer detach，调用方可能复用同一份，这里传副本；
+    // 铁路电子客票等 PDF 的中文使用 CID 字体，必须提供本地 CMap/标准字体，否则文本层只能读到符号
+    var pdf = await pdfjsLib.getDocument({
+      data: new Uint8Array(buf.slice(0)),
+      cMapUrl: '/vendor/cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: '/vendor/standard_fonts/'
+    }).promise;
     var out = [];
     for (var i = 1; i <= pdf.numPages; i++) {
       var page = await pdf.getPage(i);
