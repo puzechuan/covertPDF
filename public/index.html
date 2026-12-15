@@ -34,8 +34,8 @@
   }
   h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.5px; }
   header p { margin: 0; color: var(--muted); font-size: 14px; }
-  /* 宽屏一行放全部卡片，窄屏按 3 列 → 2 列 → 1 列递减 */
-  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  /* 宽屏三列，窄屏按 2 列 → 1 列递减 */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
   .tool {
     background: var(--card); border: 1px solid var(--line); border-radius: 14px;
     padding: 20px; box-shadow: 0 10px 30px rgba(17, 24, 39, 0.05);
@@ -61,9 +61,6 @@
   .btn:hover { background: var(--accent-dark); }
   .note {
     margin-top: 28px; text-align: center; color: #9ca3af; font-size: 12px;
-  }
-  @media (max-width: 1279px) {
-    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 899px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -171,6 +168,25 @@
         <li>一键复制结果，不上传数据</li>
       </ul>
       <a class="btn" href="/number-to-chinese">开始转换 →</a>
+    </section>
+
+    <section class="tool">
+      <div class="tool-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <path d="M14 2v6h6"></path>
+          <path d="M8 13h8"></path><path d="M8 17h5"></path>
+        </svg>
+      </div>
+      <h2>发票识别报销单</h2>
+      <p>上传发票，自动识别并生成报销单。</p>
+      <ul>
+        <li>PDF 文本层优先，扫描件用本地 OCR</li>
+        <li>日期、金额、内容自动填并逐格可改</li>
+        <li>导出 PDF 或可继续编辑的 Word</li>
+        <li>全程浏览器本地处理，不上传</li>
+      </ul>
+      <a class="btn" href="/invoice-reimbursement">开始识别 →</a>
     </section>
   </div>
 

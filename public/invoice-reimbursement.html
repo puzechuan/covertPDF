@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>发票识别报销单 - 万能工具箱</title>
+<meta name="description" content="上传发票，浏览器本地识别发票信息并生成报销单，可手动修改，导出 PDF 或 Word。">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --card: #ffffff;
+    --line: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #4f46e5;
+    --accent-dark: #4338ca;
+    --accent-soft: #eef2ff;
+    --ok: #059669;
+    --warn: #d97706;
+    --err: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .back:hover { color: var(--accent); }
+  h1 { font-size: 21px; margin: 0; letter-spacing: -0.3px; }
+  .topbar .spacer { flex: 1; }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; box-shadow: 0 6px 22px rgba(17,24,39,.04); margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 15px; margin: 0 0 4px; }
+  .panel .hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+
+  .drop {
+    border: 2px dashed #c7d2fe; border-radius: 10px; background: #fafaff;
+    padding: 28px 18px; text-align: center; cursor: pointer; transition: .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .big { font-size: 15px; font-weight: 600; }
+  .drop .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  .btn {
+    border: 0; border-radius: 8px; padding: 9px 16px; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: var(--accent); color: #fff; transition: .15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--accent-dark); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.ghost { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .btn.ghost:hover:not(:disabled) { border-color: #c7d2fe; background: var(--accent-soft); }
+  .btn.sm { padding: 6px 10px; font-size: 12px; }
+  .btn.danger { background: #fff; color: var(--err); border: 1px solid #fecaca; }
+  .btn.danger:hover:not(:disabled) { background: #fef2f2; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+
+  .file-list { display: grid; gap: 10px; margin-top: 14px; }
+  .file {
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff;
+  }
+  .file-head { display: flex; align-items: center; gap: 10px; }
+  .file-head .name { font-size: 13px; font-weight: 600; flex: 1; word-break: break-all; }
+  .status { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; color: var(--muted); white-space: nowrap; }
+  .status.done { background: #ecfdf5; color: var(--ok); }
+  .status.running { background: #eff6ff; color: #2563eb; }
+  .status.error { background: #fef2f2; color: var(--err); }
+  .file-fields { display: grid; grid-template-columns: 130px 1fr 120px 1fr; gap: 8px; margin-top: 10px; }
+  .file-fields label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
+  .file-fields input {
+    width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px;
+  }
+  .chk { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .raw { margin-top: 8px; }
+  .raw summary { cursor: pointer; font-size: 12px; color: var(--accent); }
+  .raw pre {
+    white-space: pre-wrap; word-break: break-all; background: #f9fafb; border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px; font-size: 11px; max-height: 180px; overflow: auto; margin: 8px 0 0;
+  }
+
+  .form-head { text-align: center; margin: 6px 0 14px; }
+  .form-head .title { font-size: 22px; font-weight: 700; letter-spacing: 6px; }
+  .form-head .date { display: flex; justify-content: center; align-items: center; gap: 5px; margin-top: 6px; font-size: 13px; }
+  .form-head .date input { width: 58px; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 4px; font-size: 13px; }
+  .form-head .date input.y { width: 74px; }
+
+  table.sheet { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+  table.sheet th, table.sheet td { border: 1px solid #9ca3af; padding: 5px 6px; text-align: center; vertical-align: middle; }
+  table.sheet thead th { background: #f9fafb; font-weight: 600; }
+  table.sheet input, table.sheet textarea {
+    width: 100%; border: 0; background: transparent; text-align: center; font: inherit;
+    padding: 2px; resize: none; outline: none;
+  }
+  table.sheet input:focus, table.sheet textarea:focus { background: #fffbeb; }
+  table.sheet .content-cell input { text-align: left; }
+  table.sheet .total-row td { background: #fffbeb; font-weight: 600; }
+  table.sheet .sign td { text-align: left; }
+  .thumb-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .thumb-strip img { width: 64px; height: 84px; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+  .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 16px; border: 1px dashed var(--line); border-radius: 8px; }
+
+  .notice {
+    border-radius: 8px; padding: 10px 12px; font-size: 12px; margin-top: 12px;
+    background: #eff6ff; color: #1d4ed8;
+  }
+  .notice.err { background: #fef2f2; color: var(--err); }
+
+  /* 打印/导出用的离屏画布：布局必须显式，html2canvas 才能正确取色 */
+  #printHost { position: fixed; left: -10000px; top: 0; }
+  #printHost .print-page {
+    width: 794px; min-height: 1123px; background: #fff; padding: 95px 24px 38px 84px;
+    color: #000; font-family: "SimSun", "Songti SC", serif;
+  }
+  #printHost .pt { text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 10px; margin-bottom: 10px; }
+  #printHost .pd { text-align: center; font-size: 15px; margin-bottom: 14px; }
+  #printHost table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+  #printHost th, #printHost td { border: 1px solid #000; padding: 4px 2px; height: 26px; text-align: center; vertical-align: middle; word-break: break-all; }
+  #printHost .daxie { text-align: left; padding-left: 6px; }
+  #printHost .signrow td { height: 34px; text-align: left; padding-left: 6px; }
+  #printHost .foot { font-size: 13px; margin-top: 6px; letter-spacing: 1px; }
+  #printHost .paste { margin-top: 10px; }
+  #printHost .paste td { height: 240px; text-align: center; vertical-align: middle; font-size: 14px; }
+  #printHost .paste img { max-width: 120px; max-height: 150px; margin: 3px; }
+  #printHost .page-mark { text-align: right; font-size: 11px; margin-top: 6px; }
+
+  @media print {
+    body > *:not(#printHost) { display: none !important; }
+    #printHost { position: static; display: block; }
+    #printHost .print-page { page-break-after: always; box-shadow: none; }
+    @page { size: A4 portrait; margin: 0; }
+  }
+  @media (max-width: 760px) {
+    .file-fields { grid-template-columns: 1fr 1fr; }
+    .wrap { padding: 18px 12px 36px; }
+  }
+</style>
+<style>body.auth-gate { visibility: hidden; }</style>
+</head>
+<body class="auth-gate">
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="/">← 返回首页</a>
+    <h1>发票识别报销单</h1>
+    <span class="spacer"></span>
+  </div>
+
+  <section class="panel">
+    <h2>1. 上传发票</h2>
+    <p class="hint">支持 PDF 电子发票 / 数电票、JPG / PNG 图片。PDF 优先读取文本层，扫不到文字时自动用本地 OCR 识别，文件不上传服务器。</p>
+    <div class="drop" id="drop">
+      <div class="big">点击选择，或把发票文件拖到这里</div>
+      <div class="sub">可多选；也支持直接 Ctrl+V 粘贴截图</div>
+    </div>
+    <input type="file" id="fileInput" accept=".pdf,image/*" multiple hidden>
+    <div class="toolbar">
+      <button class="btn" id="recognizeBtn" disabled>开始识别</button>
+      <button class="btn ghost sm" id="clearFilesBtn" disabled>清空文件</button>
+      <span id="progress" style="font-size:12px;color:var(--muted)"></span>
+    </div>
+    <div class="file-list" id="fileList"></div>
+    <div class="notice" id="ocrNote" hidden></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. 生成并修改报销单</h2>
+    <p class="hint">识别结果仅作参考，请逐项核对；表格中所有内容都可以直接改，也能手动增删行。</p>
+    <div class="toolbar" style="margin:0 0 12px">
+      <button class="btn" id="generateBtn" disabled>生成报销单</button>
+      <button class="btn ghost sm" id="addRowBtn">+ 添加一行</button>
+      <button class="btn danger sm" id="clearRowsBtn">清空明细</button>
+    </div>
+
+    <div class="form-head">
+      <div class="title">报 销 单</div>
+      <div class="date">
+        <input class="y" id="fYear" maxlength="4" aria-label="年"> 年
+        <input id="fMonth" maxlength="2" aria-label="月"> 月
+        <input id="fDay" maxlength="2" aria-label="日"> 日
+        <span style="margin-left:16px">报销人：<input id="fPerson" style="width:90px;border:1px solid var(--line);border-radius:5px;padding:4px" aria-label="报销人"></span>
+      </div>
+    </div>
+
+    <table class="sheet">
+      <colgroup>
+        <col style="width:8%"><col style="width:8%"><col style="width:38%">
+        <col style="width:11%"><col style="width:19%"><col style="width:12%"><col style="width:4%">
+      </colgroup>
+      <thead>
+        <tr><th>月</th><th>日</th><th>报销内容</th><th>据数(张)</th><th>金额(元)</th><th>备注</th><th></th></tr>
+      </thead>
+      <tbody id="sheetBody"></tbody>
+      <tfoot>
+        <tr class="total-row">
+          <td colspan="4" id="daxieCell">合计人民币（大写）零元整</td>
+          <td id="totalCell">0.00</td>
+          <td colspan="2"></td>
+        </tr>
+        <tr class="sign">
+          <td colspan="7">主管意见：________________　出纳：________________　报销人签章：________________</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="thumb-strip" id="thumbStrip"></div>
+
+    <div class="toolbar">
+      <button class="btn" id="exportPdfBtn" disabled>导出 PDF</button>
+      <button class="btn ghost" id="exportDocxBtn" disabled>导出 Word</button>
+      <button class="btn ghost" id="printBtn" disabled>打印</button>
+    </div>
+    <div class="notice" id="msg" hidden></div>
+  </section>
+</div>
+
+<div id="printHost"></div>
+
+<script src="/vendor/pdf.min.js"></script>
+<script src="/vendor/html2canvas.min.js"></script>
+<script src="/vendor/pdf-lib.min.js"></script>
+<script src="/vendor/docx/index.umd.js"></script>
+<script src="/vendor/tesseract/tesseract.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { files: [], rows: [], workerPromise: null, ocrLabel: '', busy: false };
+  var uid = 0;
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function todayParts() {
+    var d = new Date();
+    return { y: String(d.getFullYear()), m: pad2(d.getMonth() + 1), d: pad2(d.getDate()) };
+  }
+  function showMsg(text, isErr) {
+    var el = $('msg');
+    el.textContent = text || '';
+    el.className = 'notice' + (isErr ? ' err' : '');
+    el.hidden = !text;
+  }
+  function setProgress(text) { $('progress').textContent = text || ''; }
+
+  /* ---------- 金额 → 中文大写（与 number-to-chinese 页一致） ---------- */
+  var DIGITS = ['零','壹','贰','叁','肆','伍','陆','柒','捌','玖'];
+  var SMALL_UNITS = ['','拾','佰','仟'];
+  var SECTION_UNITS = ['','万','亿','兆'];
+  function sectionToChinese(value) {
+    var n = value, result = '', pendingZero = false;
+    for (var i = 0; i < 4; i++) {
+      var digit = n % 10; n = Math.floor(n / 10);
+      if (digit === 0) { if (result !== '') pendingZero = true; }
+      else {
+        if (pendingZero) { result = '零' + result; pendingZero = false; }
+        result = DIGITS[digit] + SMALL_UNITS[i] + result;
+      }
+    }
+    return result;
+  }
+  function integerToChinese(big) {
+    if (big === 0n) return '零';
+    var sections = [], n = big;
+    while (n > 0n) { sections.push(Number(n % 10000n)); n /= 10000n; }
+    var result = '', prevIndex = null;
+    for (var i = sections.length - 1; i >= 0; i--) {
+      var sec = sections[i];
+      if (sec === 0) continue;
+      var part = sectionToChinese(sec) + (SECTION_UNITS[i] || '');
+      if (prevIndex !== null && (prevIndex > i + 1 || sec < 1000)) part = '零' + part;
+      result += part; prevIndex = i;
+    }
+    return result || '零';
+  }
+  function amountChinese(normalized) {
+    var pieces = normalized.split('.');
+    var jiao = (pieces[1] || '').charAt(0) || '0';
+    var fen = (pieces[1] || '').charAt(1) || '0';
+    var result = integerToChinese(BigInt(pieces[0])) + '元';
+    if (jiao === '0' && fen === '0') return result + '整';
+    if (jiao !== '0') result += DIGITS[Number(jiao)] + '角';
+    else if (fen !== '0') result += '零';
+    result += (fen !== '0' ? DIGITS[Number(fen)] + '分' : '整');
+    return result;
+  }
+  function normalizeAmount(v) {
+    var s = String(v == null ? '' : v).normalize('NFKC').trim()
+      .replace(/[,，\s]/g, '').replace(/。/g, '.').replace(/[元块]$/g, '');
+    if (!s) return '0.00';
+    if (s.charAt(0) === '.') s = '0' + s;
+    if (s.charAt(s.length - 1) === '.') s = s.slice(0, -1);
+    var n = Number(s);
+    if (!isFinite(n)) return '0.00';
+    return n.toFixed(2);
+  }
+
+  /* 金额拆成模板的 百十万千百十元角分 九格，并放 ￥ 于最高位左侧 */
+  function amountCells(v) {
+    var cents = Math.round(Number(normalizeAmount(v)) * 100);
+    if (!isFinite(cents) || cents < 0) cents = 0;
+    var s = String(cents).padStart(9, '0');
+    if (s.length > 9) s = s.slice(-9);
+    var arr = s.split('');
+    var first = -1;
+    for (var i = 0; i < 9; i++) { if (arr[i] !== '0') { first = i; break; } }
+    if (first < 0) return arr.map(function () { return ''; });
+    for (var j = 0; j < first - 1; j++) arr[j] = '';
+    arr[first - 1] = '￥';
+    return arr;
+  }
+
+  /* ---------- 发票文本解析 ---------- */
+  function parseAmountFromText(t) {
+    var list = [];
+    function push(m) { if (m) { var n = Number(m[1].replace(/,/g, '')); if (isFinite(n) && n > 0) list.push(n); } }
+    push(t.match(/小写[^\d]{0,12}([\d,]+(?:\.\d{1,2})?)/));
+    push(t.match(/价税合计[^\d]{0,45}([\d,]+(?:\.\d{1,2})?)/));
+    push(t.match(/合\s*计[^\d]{0,15}([\d,]+(?:\.\d{1,2})?)/));
+    var re = /[¥￥]\s*([\d,]+(?:\.\d{1,2})?)/g, m;
+    while ((m = re.exec(t))) { var n = Number(m[1].replace(/,/g, '')); if (isFinite(n) && n > 0) list.push(n); }
+    if (!list.length) {
+      var re2 = /(?:^|[^\d])(\d{1,10}\.\d{2})(?!\d)/g;
+      while ((m = re2.exec(t))) list.push(Number(m[1]));
+    }
+    return list.length ? Math.max.apply(null, list) : null;
+  }
+  function parseContentFromText(t) {
+    var items = [], re = /\*([^*\n]{1,12})\*([^\n*]{1,30})/g, m;
+    while ((m = re.exec(t))) {
+      var s = (m[1] + m[2]).trim();
+      if (s && !/^\d+$/.test(s) && items.indexOf(s) < 0) items.push(s);
+    }
+    if (!items.length) {
+      var pm = t.match(/(?:项目名称|货物或应税劳务、服务名称|服务名称|项目)[:：\s]*([\u4e00-\u9fa5A-Za-z0-9*·、（）()]{2,40})/);
+      if (pm) items.push(pm[1].trim());
+    }
+    var content = items.slice(0, 3).join('、').slice(0, 60)
+      .replace(/[¥￥]\s*[\d,]+(?:\.\d+)?/g, '')
+      .replace(/(?:价税合计|销售方|购买方|备注|开票日期|发票号码|发票代码|大小写|合计).*$/g, '')
+      .replace(/\s+/g, '').replace(/[、,：:*#]+$/g, '');
+    if (/客运|高铁|火车|动车|机票|航空|网约车|出租|铁路/.test(content)) content = '差旅-' + content.replace(/^差旅-/, '');
+    else if (/住宿|酒店|旅馆/.test(content)) content = '差旅-' + content.replace(/^差旅-/, '');
+    return content;
+  }
+  function parseSellerFromText(t) {
+    function clean(s) {
+      return s.trim().replace(/(?:项目名称|纳税人识别号|纳税人识别号|开票日期|价税合计|备注|密码区|销售方|购买方).*$/g, '')
+        .replace(/[\s、，,]+$/g, '').slice(0, 40);
+    }
+    var m = t.match(/销\s*售\s*方[\s\S]{0,140}?名\s*称\s*[:：]?\s*([\u4e00-\u9fa5A-Za-z0-9（）()·]{2,40})/);
+    if (m) return clean(m[1]);
+    var names = [], re = /名\s*称\s*[:：]\s*([^\n]{2,40})/g;
+    while ((m = re.exec(t))) names.push(m[1].trim());
+    return names.length ? clean(names[names.length - 1]) : '';
+  }
+  function normalizeOcrText(raw) {
+    var t = (raw || '').normalize('NFKC').replace(/\r/g, '');
+    // OCR 常在汉字之间插入空格、把小数点拆成 ". "，先修正这些再解析字段
+    t = t.replace(/(\d)\s*[.。]\s*(\d)/g, '$1.$2');
+    for (var i = 0; i < 4; i++) {
+      var next = t.replace(/([\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])/g, '$1');
+      if (next === t) break;
+      t = next;
+    }
+    // 常见 OCR 误识：￥ 被读成 圣 / Y / ¥，项目名前的 * 被读成 #
+    t = t.replace(/(小写|合计)[^\d\n]{0,10}(?:圣|著|Y)\s*(\d)/g, '$1￥$2');
+    t = t.replace(/(项目名称\s*[:：]\s*)#/g, '$1*');
+    return t;
+  }
+  function parseInvoice(raw) {
+    var t = normalizeOcrText(raw).replace(/[ \t]+/g, ' ');
+    var date = null;
+    var m = t.match(/(20\d{2})\s*[年\-\/.]\s*(\d{1,2})\s*[月\-\/.]\s*(\d{1,2})/);
+    if (m) date = { y: m[1], m: pad2(Number(m[2])), d: pad2(Number(m[3])) };
+    var amount = parseAmountFromText(t);
+    return {
+      date: date,
+      amount: amount == null ? '' : amount.toFixed(2),
+      content: parseContentFromText(t),
+      remark: parseSellerFromText(t)
+    };
+  }
+
+  /* ---------- 文件读取 / 识别 ---------- */
+  function isPdf(f) {
+    var file = f && f.file ? f.file : f;
+    return !!file && ((file.type === 'application/pdf') || /\.pdf$/i.test(file.name || ''));
+  }
+  function isMeaningfulText(t) {
+    var s = (t || '').replace(/\s/g, '');
+    return s.length > 40 && /发票|价税|开票|项目名称|货物|销售方|购买方|合计|税/.test(s);
+  }
+
+  async function pdfPages(buf, onPage) {
+    if (!window.pdfjsLib) throw new Error('PDF 组件未加载，请刷新页面');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js';
+    // pdf.js 会把传入的 buffer detach，调用方可能复用同一份，这里传副本
+    var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    var out = [];
+    for (var i = 1; i <= pdf.numPages; i++) {
+      var page = await pdf.getPage(i);
+      out.push(await onPage(page, i));
+    }
+    return out;
+  }
+
+  async function extractPdfText(buf) {
+    var parts = await pdfPages(buf, async function (page) {
+      var tc = await page.getTextContent();
+      return tc.items.map(function (it) { return it.str || ''; }).join(' ');
+    });
+    return parts.join('\n');
+  }
+
+  async function renderPageToCanvas(page, scale) {
+    var vp = page.getViewport({ scale: scale || 2 });
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(vp.width));
+    c.height = Math.max(1, Math.round(vp.height));
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    return c;
+  }
+
+  async function fileToCanvas(file) {
+    var bitmap;
+    if (window.createImageBitmap) {
+      try { bitmap = await createImageBitmap(file); } catch (e) { bitmap = null; }
+    }
+    if (!bitmap) {
+      bitmap = await new Promise(function (resolve, reject) {
+        var img = new Image(), url = URL.createObjectURL(file);
+        img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片解码失败')); };
+        img.src = url;
+      });
+    }
+    var maxSide = 2200;
+    var scale = Math.min(1, maxSide / Math.max(bitmap.width || bitmap.naturalWidth, bitmap.height || bitmap.naturalHeight));
+    var w = Math.max(1, Math.round((bitmap.width || bitmap.naturalWidth) * scale));
+    var h = Math.max(1, Math.round((bitmap.height || bitmap.naturalHeight) * scale));
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    if (bitmap.close) bitmap.close();
+    return c;
+  }
+
+  async function getOcrWorker() {
+    if (state.workerPromise) return state.workerPromise;
+    if (!window.Tesseract || !Tesseract.createWorker) throw new Error('OCR 组件未加载，请刷新页面');
+    setProgress('正在加载本地中文识别引擎（首次约需几秒）…');
+    state.workerPromise = Tesseract.createWorker('chi_sim', 1, {
+      workerPath: '/vendor/tesseract/worker.min.js',
+      corePath: '/vendor/tesseract/core',
+      langPath: '/vendor/tesseract/lang',
+      cacheMethod: 'write',
+      logger: function (m) {
+        if (m && m.status && m.progress != null && state.ocrLabel) {
+          setProgress('OCR：' + state.ocrLabel + ' ' + m.status + ' ' + Math.round(m.progress * 100) + '%');
+        }
+      }
+    }).catch(function (e) { state.workerPromise = null; throw e; });
+    return state.workerPromise;
+  }
+
+  async function ocrCanvas(canvas, f) {
+    var w = await getOcrWorker();
+    state.ocrLabel = f ? f.name : '';
+    var r = await w.recognize(canvas);
+    return (r && r.data && r.data.text) || '';
+  }
+
+  async function recognizeFile(f) {
+    var buf = await f.file.arrayBuffer();
+    if (isPdf(f)) {
+      var text = '';
+      try { text = await extractPdfText(buf); } catch (e) { text = ''; }
+      if (isMeaningfulText(text)) {
+        f.source = '文本层';
+        f.thumb = await pdfPages(buf, async function (page) { return (await renderPageToCanvas(page, 0.6)).toDataURL('image/jpeg', 0.55); })[0] || '';
+        return text;
+      }
+      f.source = 'OCR';
+      var thumbs = await pdfPages(buf, async function (page) { return await renderPageToCanvas(page, 1.6); });
+      f.thumb = thumbs[0] ? thumbs[0].toDataURL('image/jpeg', 0.55) : '';
+      var pieces = [];
+      for (var i = 0; i < thumbs.length; i++) {
+        setProgress('OCR 识别 ' + f.name + ' 第 ' + (i + 1) + '/' + thumbs.length + ' 页');
+        pieces.push(await ocrCanvas(thumbs[i], f));
+      }
+      return pieces.join('\n');
+    }
+    f.source = 'OCR';
+    var c = await fileToCanvas(f.file);
+    f.thumb = c.toDataURL('image/jpeg', 0.55);
+    return await ocrCanvas(c, f);
+  }
+
+  /* ---------- 渲染 ---------- */
+  function renderFiles() {
+    var host = $('fileList');
+    host.innerHTML = '';
+    state.files.forEach(function (f, idx) {
+      var box = document.createElement('div');
+      box.className = 'file';
+      var stClass = f.status === '完成' ? 'done' : (f.status === '识别中' ? 'running' : (f.status && f.status.indexOf('失败') >= 0 ? 'error' : ''));
+      box.innerHTML =
+        '<div class="file-head">' +
+          '<label class="chk"><input type="checkbox" class="inc"' + (f.include ? ' checked' : '') + '> 生成时包含</label>' +
+          '<span class="name"></span>' +
+          '<button class="btn danger sm rm">移除</button>' +
+          '<span class="status ' + stClass + '"></span>' +
+        '</div>' +
+        '<div class="file-fields">' +
+          '<div><label>月 / 日</label><div style="display:flex;gap:4px"><input class="fm" maxlength="2" placeholder="月"><input class="fd" maxlength="2" placeholder="日"></div></div>' +
+          '<div><label>报销内容</label><input class="fc" placeholder="如：差旅-高铁票"></div>' +
+          '<div><label>金额(元)</label><input class="fa" inputmode="decimal" placeholder="0.00"></div>' +
+          '<div><label>备注</label><input class="fr" placeholder="销售方 / 项目"></div>' +
+        '</div>' +
+        '<details class="raw"><summary>查看识别原文' + (f.source ? '（来源：' + f.source + '）' : '') + '</summary><pre></pre></details>';
+      box.querySelector('.name').textContent = f.file.name;
+      box.querySelector('.status').textContent = f.status || '待识别';
+      box.querySelector('.fm').value = f.date ? f.date.m : '';
+      box.querySelector('.fd').value = f.date ? f.date.d : '';
+      box.querySelector('.fc').value = f.content || '';
+      box.querySelector('.fa').value = f.amount != null ? f.amount : '';
+      box.querySelector('.fr').value = f.remark || '';
+      box.querySelector('.raw pre').textContent = f.raw || '（暂无）';
+      box.querySelector('.inc').addEventListener('change', function (e) { f.include = e.target.checked; });
+      box.querySelector('.rm').addEventListener('click', function () {
+        state.files.splice(idx, 1); renderFiles(); syncButtons();
+      });
+      [['.fm', 'm'], ['.fd', 'd']].forEach(function (p) {
+        box.querySelector(p[0]).addEventListener('input', function (e) {
+          f.date = f.date || {}; f.date[p[1]] = e.target.value;
+        });
+      });
+      [['.fc', 'content'], ['.fa', 'amount'], ['.fr', 'remark']].forEach(function (p) {
+        box.querySelector(p[0]).addEventListener('input', function (e) { f[p[1]] = e.target.value; });
+      });
+      host.appendChild(box);
+    });
+  }
+
+  function blankRow() { return { m: '', d: '', content: '', count: '1', amount: '', remark: '' }; }
+
+  function renderRows() {
+    var body = $('sheetBody');
+    body.innerHTML = '';
+    state.rows.forEach(function (row, idx) {
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td><input class="m" maxlength="2"></td>' +
+        '<td><input class="d" maxlength="2"></td>' +
+        '<td class="content-cell"><input class="c" placeholder="报销内容"></td>' +
+        '<td><input class="n" inputmode="numeric"></td>' +
+        '<td><input class="a" inputmode="decimal" placeholder="0.00"></td>' +
+        '<td><input class="r" placeholder="备注"></td>' +
+        '<td><button class="btn danger sm del" title="删除该行">×</button></td>';
+      tr.querySelector('.m').value = row.m || '';
+      tr.querySelector('.d').value = row.d || '';
+      tr.querySelector('.c').value = row.content || '';
+      tr.querySelector('.n').value = row.count != null ? row.count : '1';
+      tr.querySelector('.a').value = row.amount != null ? row.amount : '';
+      tr.querySelector('.r').value = row.remark || '';
+      [['.m','m'],['.d','d'],['.c','content'],['.n','count'],['.a','amount'],['.r','remark']].forEach(function (p) {
+        tr.querySelector(p[0]).addEventListener('input', function (e) {
+          row[p[1]] = e.target.value;
+          if (p[1] === 'amount') renderTotals();
+        });
+      });
+      tr.querySelector('.del').addEventListener('click', function () {
+        state.rows.splice(idx, 1);
+        if (!state.rows.length) state.rows.push(blankRow());
+        renderRows(); renderTotals(); syncButtons();
+      });
+      body.appendChild(tr);
+    });
+    renderTotals();
+    syncButtons();
+  }
+
+  function totalCents() {
+    var sum = 0;
+    state.rows.forEach(function (r) {
+      var n = Number(normalizeAmount(r.amount));
+      if (isFinite(n)) sum += Math.round(n * 100);
+    });
+    return sum;
+  }
+  function renderTotals() {
+    var norm = (totalCents() / 100).toFixed(2);
+    $('daxieCell').textContent = '合计人民币（大写）' + amountChinese(norm);
+    $('totalCell').textContent = norm;
+  }
+
+  function renderThumbs() {
+    var host = $('thumbStrip');
+    host.innerHTML = '';
+    state.rows.forEach(function (row) {
+      if (!row.thumb) return;
+      var img = document.createElement('img');
+      img.src = row.thumb; img.title = '已识别发票（仅用于核对，打印时贴在发票粘贴处）';
+      host.appendChild(img);
+    });
+  }
+
+  function syncButtons() {
+    var hasFiles = state.files.length > 0;
+    var done = state.files.some(function (f) { return f.status === '完成'; });
+    var hasRows = state.rows.some(function (r) { return String(r.content || '').trim() || Number(r.amount) > 0; });
+    $('clearFilesBtn').disabled = !hasFiles || state.busy;
+    $('recognizeBtn').disabled = !hasFiles || state.busy;
+    $('generateBtn').disabled = !done || state.busy;
+    $('exportPdfBtn').disabled = !hasRows;
+    $('exportDocxBtn').disabled = !hasRows;
+    $('printBtn').disabled = !hasRows;
+  }
+
+  function addFiles(files) {
+    var added = 0;
+    Array.prototype.forEach.call(files, function (f) {
+      var ok = isPdf(f) || /^image\/(png|jpeg|jpg|webp|bmp|gif)$/i.test(f.type);
+      if (!ok) return;
+      state.files.push({
+        id: ++uid, file: f, status: '待识别', include: true,
+        date: null, content: '', amount: '', remark: '', raw: '', source: '', thumb: ''
+      });
+      added++;
+    });
+    if (!added) showMsg('没有可用文件：仅支持 PDF 与常见图片格式。', true);
+    renderFiles(); syncButtons();
+  }
+
+  /* ---------- 导出用打印页 ---------- */
+  function dateText() {
+    return ($('fYear').value || '    ') + '年 ' + ($('fMonth').value || '  ') + '月 ' + ($('fDay').value || '  ') + '日';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function digitsRow(cells, cls) {
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+  }
+  function buildPrintPages() {
+    var perPage = 13;
+    var chunks = [];
+    for (var i = 0; i < state.rows.length; i += perPage) chunks.push(state.rows.slice(i, i + perPage));
+    if (!chunks.length) chunks = [[]];
+    var total = (totalCents() / 100).toFixed(2);
+    var daxie = amountChinese(total);
+    var totalCells = amountCells(total);
+    var person = $('fPerson').value || '';
+    var withPaste = true;
+    return chunks.map(function (chunk, pi) {
+      var head =
+        (pi === 0 ? '<div class="pt">报 销 单</div><div class="pd">' + esc(dateText()) + '</div>' :
+                    '<div class="pt" style="font-size:18px">报 销 单（续）</div>') +
+        '<table><colgroup>' +
+        '<col style="width:5%"><col style="width:5%"><col style="width:31%"><col style="width:8%">' +
+        '<col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%">' +
+        '<col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%">' +
+        '<col style="width:16%"></colgroup>' +
+        '<tr><td colspan="2" rowspan="2">发生日期</td><td colspan="2" rowspan="2">报销内容</td><td rowspan="2">据数<br>单张</td><td colspan="9">金额</td><td rowspan="2">备注</td></tr>' +
+        '<tr>' + ['百','十','万','千','百','十','元','角','分'].map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr>';
+      var lines = chunk.map(function (r) {
+        var cells = amountCells(r.amount);
+        return '<tr><td>' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td colspan="2">' + esc(r.content) + '</td><td>' + esc(r.count) + '</td>' +
+          cells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td>' + esc(r.remark) + '</td></tr>';
+      }).join('');
+      var last = (pi === chunks.length - 1);
+      var totalRow = '<tr><td colspan="5" class="daxie">合计人民币（大写）' + esc(daxie) + '</td>' +
+        totalCells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td></td></tr>';
+      var signRow =
+        '<tr class="signrow"><td colspan="3">主管意见</td><td colspan="2"></td><td colspan="9">报销人签章</td><td>' + esc(person) + '</td></tr>';
+      var paste = withPaste && last ?
+        '<div class="foot">复核　　　　　　　　　　出纳　　　　　　　　　　制表</div>' +
+        '<table class="paste"><tr><td>发票粘贴处<br>' +
+        state.rows.filter(function (r) { return r.thumb; }).map(function (r) {
+          return '<img src="' + r.thumb + '" alt="发票">';
+        }).join('') + '</td></tr></table>' : '';
+      return '<div class="print-page">' + head + lines + totalRow + signRow + '</table>' + paste +
+        (chunks.length > 1 ? '<div class="page-mark">第 ' + (pi + 1) + ' / ' + chunks.length + ' 页</div>' : '') + '</div>';
+    }).join('');
+  }
+
+  async function withSaveDialog(blob, name, mime, ext) {
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        var accept = {}; accept[mime] = [ext];
+        var handle = await window.showSaveFilePicker({
+          suggestedName: name, types: [{ description: ext.slice(1).toUpperCase() + ' 文件', accept: accept }]
+        });
+        var writable = await handle.createWritable();
+        await writable.write(blob); await writable.close();
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false;
+      }
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
+    return true;
+  }
+  function baseName() {
+    var p = $('fPerson').value.trim();
+    return (p ? p + '-' : '') + ($('fYear').value || '') + ($('fMonth').value || '') + '月报销单';
+  }
+
+  async function exportPdf() {
+    showMsg('');
+    var btn = $('exportPdfBtn'); btn.disabled = true;
+    try {
+      var host = $('printHost');
+      host.innerHTML = buildPrintPages();
+      var els = host.querySelectorAll('.print-page');
+      if (!window.html2canvas || !window.PDFLib) throw new Error('导出组件未加载，请刷新页面');
+      var pdf = await PDFLib.PDFDocument.create();
+      var PW = 595.28, PH = 841.89;
+      for (var i = 0; i < els.length; i++) {
+        setProgress('正在生成 PDF 第 ' + (i + 1) + '/' + els.length + ' 页…');
+        var canvas = await html2canvas(els[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+        var png = await pdf.embedPng(canvas.toDataURL('image/png'));
+        var page = pdf.addPage([PW, PH]);
+        var w = PW, h = canvas.height * w / canvas.width;
+        if (h > PH) { h = PH; w = canvas.width * h / canvas.height; }
+        page.drawImage(png, { x: (PW - w) / 2, y: (PH - h) / 2, width: w, height: h });
+      }
+      var bytes = await pdf.save();
+      var ok = await withSaveDialog(new Blob([bytes], { type: 'application/pdf' }), baseName() + '.pdf', 'application/pdf', '.pdf');
+      if (ok) showMsg('PDF 已生成（文字由页面渲染成图片，不可复制）。');
+    } catch (e) {
+      showMsg('导出失败：' + (e && e.message ? e.message : e), true);
+    } finally {
+      setProgress(''); btn.disabled = false;
+    }
+  }
+
+  async function exportDocx() {
+    showMsg('');
+    var btn = $('exportDocxBtn'); btn.disabled = true;
+    try {
+      if (!window.docx) throw new Error('Word 生成组件未加载，请刷新页面');
+      var d = window.docx;
+      var widths = [0.77,0.87,1.45,5.69,1.47,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,1.56];
+      var sum = widths.reduce(function (a, b) { return a + b; }, 0);
+      var w = widths.map(function (x) { return Math.round(x / sum * 10290); });
+      function span(a, b) { var s = 0; for (var i = a; i < b; i++) s += w[i]; return s; }
+      function para(text, opts) {
+        opts = opts || {};
+        return new d.Paragraph({
+          alignment: opts.align || d.AlignmentType.CENTER,
+          spacing: { before: 20, after: 20 },
+          children: [new d.TextRun({ text: String(text == null ? '' : text), size: opts.size || 21, bold: !!opts.bold, font: 'SimSun' })]
+        });
+      }
+      function cell(paras, opts) {
+        opts = opts || {};
+        var o = {
+          children: Array.isArray(paras) ? paras : [para(paras)],
+          columnSpan: opts.colSpan || 1,
+          width: { size: opts.width != null ? opts.width : w[0], type: d.WidthType.DXA },
+          verticalAlign: d.VerticalAlign.CENTER,
+          margins: { top: 40, bottom: 40, left: 30, right: 30 }
+        };
+        if (opts.rowSpan) o.rowSpan = opts.rowSpan;
+        return new d.TableCell(o);
+      }
+      var rows = [];
+      rows.push(new d.TableRow({ children: [
+        cell([para('发生日期')], { colSpan: 2, width: span(0,2), rowSpan: 2 }),
+        cell([para('报销内容')], { colSpan: 2, width: span(2,4), rowSpan: 2 }),
+        cell([para('据数'), para('单张')], { width: w[4], rowSpan: 2 }),
+        cell([para('金额')], { colSpan: 9, width: span(5,14) }),
+        cell([para('备注')], { width: w[14], rowSpan: 2 })
+      ] }));
+      rows.push(new d.TableRow({ children: ['百','十','万','千','百','十','元','角','分'].map(function (x, i) {
+        return cell([para(x, { size: 18 })], { width: w[5 + i] });
+      }) }));
+      state.rows.forEach(function (r) {
+        var cells = amountCells(r.amount);
+        rows.push(new d.TableRow({ children: [
+          cell([para(r.m, { size: 18 })], { width: w[0] }),
+          cell([para(r.d, { size: 18 })], { width: w[1] }),
+          cell([para(r.content, { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 2, width: span(2,4) }),
+          cell([para(r.count, { size: 18 })], { width: w[4] })
+        ].concat(cells.map(function (c, i) { return cell([para(c, { size: 18 })], { width: w[5 + i] }); }), [
+          cell([para(r.remark, { size: 18 })], { width: w[14] })
+        ]) }));
+      });
+      var total = (totalCents() / 100).toFixed(2);
+      var tc = amountCells(total);
+      rows.push(new d.TableRow({ children: [
+        cell([para('合计人民币（大写）' + amountChinese(total), { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 5, width: span(0,5) })
+      ].concat(tc.map(function (c, i) { return cell([para(c, { size: 18 })], { width: w[5 + i] }); }), [
+        cell([para('')], { width: w[14] })
+      ]) }));
+      rows.push(new d.TableRow({ children: [
+        cell([para('主管意见', { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 3, width: span(0,3) }),
+        cell([para('')], { colSpan: 2, width: span(3,5) }),
+        cell([para('报销人签章', { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 9, width: span(5,14) }),
+        cell([para($('fPerson').value || '', { size: 20 })], { width: w[14] })
+      ] }));
+      var mainTable = new d.Table({ rows: rows, width: { size: 10290, type: d.WidthType.DXA } });
+      var pasteTable = new d.Table({
+        rows: [new d.TableRow({ height: { value: 4200, rule: d.HeightRule.ATLEAST }, children: [
+          cell([para('发票粘贴处', { size: 28 })], { width: 10290 })
+        ] })],
+        width: { size: 10290, type: d.WidthType.DXA }
+      });
+      var doc = new d.Document({ sections: [{
+        properties: { page: {
+          size: { width: 11906, height: 16838 },
+          margin: { top: 1430, bottom: 400, left: 1260, right: 370 }
+        } },
+        children: [
+          para('报  销  单', { size: 36, bold: true }),
+          para(dateText(), { size: 24 }),
+          mainTable,
+          para('复核　　　　　　　　　　出纳　　　　　　　　　　制表', { size: 21, align: d.AlignmentType.LEFT }),
+          pasteTable
+        ]
+      }] });
+      var blob = await d.Packer.toBlob(doc);
+      var ok = await withSaveDialog(blob, baseName() + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx');
+      if (ok) showMsg('Word 文档已生成，可在 Word 里继续编辑。');
+    } catch (e) {
+      showMsg('导出失败：' + (e && e.message ? e.message : e), true);
+    } finally {
+      setProgress(''); btn.disabled = false;
+    }
+  }
+
+  function doPrint() {
+    $('printHost').innerHTML = buildPrintPages();
+    window.print();
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  $('drop').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
+  ['dragenter','dragover'].forEach(function (ev) {
+    $('drop').addEventListener(ev, function (e) { e.preventDefault(); $('drop').classList.add('over'); });
+  });
+  ['dragleave','drop'].forEach(function (ev) {
+    $('drop').addEventListener(ev, function (e) { e.preventDefault(); $('drop').classList.remove('over'); });
+  });
+  $('drop').addEventListener('drop', function (e) { addFiles(e.dataTransfer.files); });
+  document.addEventListener('paste', function (e) {
+    if (!e.clipboardData) return;
+    var items = e.clipboardData.items, picked = [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && /^image\//.test(items[i].type)) picked.push(items[i].getAsFile());
+    }
+    if (picked.length) { e.preventDefault(); addFiles(picked); }
+  });
+
+  $('recognizeBtn').addEventListener('click', async function () {
+    if (state.busy) return;
+    state.busy = true; syncButtons();
+    var errs = 0;
+    for (var i = 0; i < state.files.length; i++) {
+      var f = state.files[i];
+      if (f.status === '完成') continue;
+      f.status = '识别中'; renderFiles();
+      try {
+        var raw = await recognizeFile(f);
+        f.raw = raw;
+        var p = parseInvoice(raw);
+        f.date = p.date || f.date; f.amount = p.amount; f.content = p.content; f.remark = p.remark;
+        f.status = '完成';
+      } catch (e) {
+        f.status = '失败：' + (e && e.message ? e.message : e);
+        errs++;
+      }
+      renderFiles();
+    }
+    state.busy = false; setProgress('');
+    renderFiles(); syncButtons();
+    if (errs) showMsg('有 ' + errs + ' 个文件识别失败，可移除后重试或手动填写。', true);
+    else showMsg('识别完成。请核对每个文件下方的信息后再生成报销单。');
+  });
+
+  $('clearFilesBtn').addEventListener('click', function () {
+    state.files = []; renderFiles(); $('progress').textContent = '';
+    showMsg(''); syncButtons();
+  });
+
+  $('generateBtn').addEventListener('click', function () {
+    var picked = state.files.filter(function (f) { return f.include && f.status === '完成'; });
+    if (!picked.length) { showMsg('请先勾选至少一个识别完成的文件。', true); return; }
+    state.rows = picked.map(function (f) {
+      return {
+        m: (f.date && f.date.m) || '', d: (f.date && f.date.d) || '',
+        content: f.content || '', count: '1', amount: normalizeAmount(f.amount),
+        remark: f.remark || '', thumb: f.thumb || ''
+      };
+    });
+    var first = picked.find(function (f) { return f.date && f.date.y; });
+    if (first) {
+      $('fYear').value = first.date.y; $('fMonth').value = first.date.m; $('fDay').value = first.date.d;
+    } else {
+      var t = todayParts(); $('fYear').value = t.y; $('fMonth').value = t.m; $('fDay').value = t.d;
+    }
+    renderRows(); renderThumbs();
+    showMsg('已生成 ' + state.rows.length + ' 行明细，可直接修改任意单元格。');
+  });
+
+  $('addRowBtn').addEventListener('click', function () { state.rows.push(blankRow()); renderRows(); });
+  $('clearRowsBtn').addEventListener('click', function () {
+    state.rows = [blankRow()]; renderRows(); renderThumbs(); showMsg('');
+  });
+  $('exportPdfBtn').addEventListener('click', exportPdf);
+  $('exportDocxBtn').addEventListener('click', exportDocx);
+  $('printBtn').addEventListener('click', doPrint);
+
+  var t0 = todayParts();
+  $('fYear').value = t0.y; $('fMonth').value = t0.m; $('fDay').value = t0.d;
+  state.rows = [blankRow()];
+  renderRows(); renderFiles(); syncButtons();
+})();
+</script>
+<script src="/gate.js"></script>
+<script>
+requireAuth().then(function (ok) { if (ok) document.body.classList.remove('auth-gate'); });
+</script>
+<script src="/user-menu.js"></script>
+</body>
+</html>

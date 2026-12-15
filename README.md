@@ -1,15 +1,16 @@
 # 万能工具箱（Cloudflare Worker）
 
-基于 Cloudflare Workers 的万能工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成；另有数字转汉字大写等纯前端小工具。PDF / Word 文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
+基于 Cloudflare Workers 的万能工具箱：Word 转 PDF、PDF 合并、图片合并在浏览器内完成（文件不上传），PDF 标注编辑同样在浏览器内完成；另有发票识别报销单、数字转汉字大写等工具。PDF / Word / 发票文件本身不写数据库、不落盘；用户账号信息保存在云服务数据库中。
 
 ## 页面
 
 | 页面 | 说明 |
 | --- | --- |
-| `/` | 主页面（`public/index.html`），选择「Word 转 PDF」「PDF 合并」「PDF 编辑」「图片合并」或「数字转大写」 |
+| `/` | 主页面（`public/index.html`），选择各项工具 |
 | `/merge-pdf.html` | 多文件合并页面 |
 | `/edit-pdf.html` | 在线编辑页面 |
 | `/merge-image.html` | 图片合并页面（多图拼成一张 PNG） |
+| `/invoice-reimbursement.html` | 发票识别生成报销单页面 |
 | `/number-to-chinese.html` | 数字转汉字大写（人民币金额大写 / 纯数字大写，纯前端） |
 | `/word-to-pdf.html` | Word 转 PDF 页面 |
 | `/init` | 首次初始化管理员（在该页注册的账号成为管理员，仅一次） |
@@ -84,9 +85,18 @@
 - 一键复制结果（`navigator.clipboard`，不支持时回退 `execCommand`），附示例数值快捷按钮与清空按钮
 - 与源站 `daxie.zetai.site` 的转换结果逐条比对一致；纯前端计算，输入内容不上传
 
+### 发票识别报销单（`/invoice-reimbursement.html`）
+
+- 上传发票 PDF（电子发票 / 数电票）或 JPG / PNG 截图，可多选、可 `Ctrl+V` 粘贴；文件全程留在浏览器，不上传服务器
+- PDF **优先读取文本层**精确提取字段；扫描件、图片则走**内置 Tesseract.js 中文 OCR**（语言包与 wasm 均在 `public/vendor/tesseract/`，无运行时 CDN 依赖）
+- 自动解析开票日期、项目/服务名称、价税合计金额、销售方等，映射为报销单明细行；每个文件下方都能直接改识别结果，也能勾选是否纳入
+- 报销单表格逐格可编辑，支持手动增删行；自动生成合计与人民币大写（金额拆成「百十万千百十元角分」九格，与原报销单模板一致）
+- 导出两种格式：**PDF**（按 A4 版式栅格化合成，支持多页）与 **Word .docx**（真实表格 + 合并单元格，可在 Word 里继续编辑）；也可直接打印
+- 识别结果仅作参考，OCR 对版式复杂或字迹模糊的发票可能有偏差，请逐项核对后导出
+
 ### 用户系统（Cloudflare D1）
 
-所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、数字转大写、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
+所有功能（首页、Word 转 PDF、PDF 合并、PDF 编辑、图片合并、发票识别报销单、数字转大写、用户管理）都需要登录后才能使用。打开任意工具页时会自动检查：未初始化则跳转 `/init`，未登录则跳转 `/login`。合并本身在浏览器内完成，但页面仍受登录门禁保护；保留的 `/merge` 接口也在服务端校验登录态，未登录返回 401。
 
 - `/init`：首次访问时创建管理员账号（用户名 + 密码，只能初始化一次）。初始化完成后该页面关闭。
 - `/login`：所有用户统一使用用户名 + 密码登录；注册时额外需要图片验证码。不发送邮件。
@@ -198,12 +208,13 @@ public/word-to-pdf.html      Word 转 PDF 页面（内联 CSS/JS）
 public/merge-pdf.html        合并页面（内联 CSS/JS）
 public/edit-pdf.html         编辑页面（内联 CSS/JS）
 public/merge-image.html      图片合并页面（内联 CSS/JS，纯浏览器输出 PNG）
+public/invoice-reimbursement.html 发票识别报销单页面（内联 CSS/JS，本地 OCR + PDF/DOCX 导出）
 public/number-to-chinese.html 数字转汉字大写页面（内联 CSS/JS，纯前端）
 public/login.html            登录 / 注册页面
 public/init.html             首次初始化管理员页面（路由 /init）
 public/admin.html            用户管理页面
 public/user-menu.js          首页 / 合并页 / 编辑页 / 图片合并页的右上角用户菜单与改密弹窗
-public/vendor/               pdf.js / pdf-lib / docx-preview / html2canvas / jszip 及字体资源（由 npm 包复制，无 CDN 依赖）
+public/vendor/               pdf.js / pdf-lib / docx-preview / html2canvas / jszip / docx / tesseract.js（含中文语言包）及字体资源（由 npm 包复制，无 CDN 依赖）
 init_covertpdf_db.sql        D1 初始化脚本（唯一的建表 SQL）
 public/favicon.svg           SVG 图标
 public/favicon.ico           ICO 图标（16px / 32px）
