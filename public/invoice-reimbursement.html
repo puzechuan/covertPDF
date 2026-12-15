@@ -72,7 +72,7 @@
   .status.done { background: #ecfdf5; color: var(--ok); }
   .status.running { background: #eff6ff; color: #2563eb; }
   .status.error { background: #fef2f2; color: var(--err); }
-  .file-fields { display: grid; grid-template-columns: 130px 1fr 120px 1fr; gap: 8px; margin-top: 10px; }
+  .file-fields { display: grid; grid-template-columns: 130px 1fr 120px; gap: 8px; margin-top: 10px; }
   .file-fields label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
   .file-fields input {
     width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px;
@@ -100,6 +100,12 @@
   }
   table.sheet input:focus, table.sheet textarea:focus { background: #fffbeb; }
   table.sheet .content-cell input { text-align: left; }
+  table.sheet .remark-cell { vertical-align: top; padding: 4px; }
+  table.sheet .remark-cell textarea {
+    width: 100%; min-height: 54px; height: 100%; border: 0; background: transparent;
+    text-align: left; font: inherit; resize: vertical; padding: 2px; outline: none;
+  }
+  table.sheet .remark-cell textarea:focus { background: #fffbeb; }
   table.sheet .total-row td { background: #fffbeb; font-weight: 600; }
   table.sheet .sign td { text-align: left; }
   .thumb-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -198,7 +204,6 @@
         <input class="y" id="fYear" maxlength="4" aria-label="年"> 年
         <input id="fMonth" maxlength="2" aria-label="月"> 月
         <input id="fDay" maxlength="2" aria-label="日"> 日
-        <span style="margin-left:16px">报销人：<input id="fPerson" style="width:90px;border:1px solid var(--line);border-radius:5px;padding:4px" aria-label="报销人"></span>
       </div>
     </div>
 
@@ -218,7 +223,8 @@
           <td colspan="2"></td>
         </tr>
         <tr class="sign">
-          <td colspan="7">主管意见：________________　报销人签章：________________　复核：________　出纳：________　制表：________</td>
+          <td colspan="3">主管意见：</td>
+          <td colspan="4">报销人签章：<input id="fPerson" type="text" placeholder="填写报销人姓名" style="width:130px;border:1px solid var(--line);border-radius:5px;padding:4px;font:inherit" aria-label="报销人签章"></td>
         </tr>
       </tfoot>
     </table>
@@ -245,7 +251,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { files: [], rows: [], workerPromise: null, ocrLabel: '', busy: false };
+  var state = { files: [], rows: [], remark: '', workerPromise: null, ocrLabel: '', busy: false };
   var uid = 0;
 
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -395,8 +401,7 @@
     return {
       date: date,
       amount: amount == null ? '' : amount.toFixed(2),
-      content: parseContentFromText(t),
-      remark: parseSellerFromText(t)
+      content: parseContentFromText(t)
     };
   }
 
@@ -537,7 +542,6 @@
           '<div><label>月 / 日</label><div style="display:flex;gap:4px"><input class="fm" maxlength="2" placeholder="月"><input class="fd" maxlength="2" placeholder="日"></div></div>' +
           '<div><label>报销内容</label><input class="fc" placeholder="如：差旅-高铁票"></div>' +
           '<div><label>金额(元)</label><input class="fa" inputmode="decimal" placeholder="0.00"></div>' +
-          '<div><label>备注</label><input class="fr" placeholder="销售方 / 项目"></div>' +
         '</div>' +
         '<details class="raw"><summary>查看识别原文' + (f.source ? '（来源：' + f.source + '）' : '') + '</summary><pre></pre></details>';
       box.querySelector('.name').textContent = f.file.name;
@@ -546,7 +550,6 @@
       box.querySelector('.fd').value = f.date ? f.date.d : '';
       box.querySelector('.fc').value = f.content || '';
       box.querySelector('.fa').value = f.amount != null ? f.amount : '';
-      box.querySelector('.fr').value = f.remark || '';
       box.querySelector('.raw pre').textContent = f.raw || '（暂无）';
       box.querySelector('.inc').addEventListener('change', function (e) { f.include = e.target.checked; });
       box.querySelector('.rm').addEventListener('click', function () {
@@ -557,18 +560,19 @@
           f.date = f.date || {}; f.date[p[1]] = e.target.value;
         });
       });
-      [['.fc', 'content'], ['.fa', 'amount'], ['.fr', 'remark']].forEach(function (p) {
+      [['.fc', 'content'], ['.fa', 'amount']].forEach(function (p) {
         box.querySelector(p[0]).addEventListener('input', function (e) { f[p[1]] = e.target.value; });
       });
       host.appendChild(box);
     });
   }
 
-  function blankRow() { return { m: '', d: '', content: '', count: '1', amount: '', remark: '' }; }
+  function blankRow() { return { m: '', d: '', content: '', count: '1', amount: '' }; }
 
   function renderRows() {
     var body = $('sheetBody');
     body.innerHTML = '';
+    var rowCount = state.rows.length;
     state.rows.forEach(function (row, idx) {
       var tr = document.createElement('tr');
       tr.innerHTML =
@@ -577,15 +581,19 @@
         '<td class="content-cell"><input class="c" placeholder="报销内容"></td>' +
         '<td><input class="n" inputmode="numeric"></td>' +
         '<td><input class="a" inputmode="decimal" placeholder="0.00"></td>' +
-        '<td><input class="r" placeholder="备注"></td>' +
+        (idx === 0 ? '<td class="remark-cell" rowspan="' + rowCount + '"><textarea class="remark-ta" placeholder="备注（用户填写，整单共用）"></textarea></td>' : '') +
         '<td><button class="btn danger sm del" title="删除该行">×</button></td>';
       tr.querySelector('.m').value = row.m || '';
       tr.querySelector('.d').value = row.d || '';
       tr.querySelector('.c').value = row.content || '';
       tr.querySelector('.n').value = row.count != null ? row.count : '1';
       tr.querySelector('.a').value = row.amount != null ? row.amount : '';
-      tr.querySelector('.r').value = row.remark || '';
-      [['.m','m'],['.d','d'],['.c','content'],['.n','count'],['.a','amount'],['.r','remark']].forEach(function (p) {
+      if (idx === 0) {
+        var remarkTa = tr.querySelector('.remark-ta');
+        remarkTa.value = state.remark || '';
+        remarkTa.addEventListener('input', function (e) { state.remark = e.target.value; });
+      }
+      [['.m','m'],['.d','d'],['.c','content'],['.n','count'],['.a','amount']].forEach(function (p) {
         tr.querySelector(p[0]).addEventListener('input', function (e) {
           row[p[1]] = e.target.value;
           if (p[1] === 'amount') renderTotals();
@@ -686,6 +694,7 @@
     var daxie = amountChinese(total);
     var totalCells = amountCells(total);
     var person = $('fPerson').value || '';
+    var remark = state.remark || '';
     var year = $('fYear').value || '    ';
     var month = $('fMonth').value || '  ';
     var day = $('fDay').value || '  ';
@@ -709,7 +718,8 @@
         }).join('') +
       '</tr>';
     return chunks.map(function (chunk) {
-      var lines = chunk.map(function (r) {
+      var remarkSpan = chunk.length + 1;
+      var lines = chunk.map(function (r, idx) {
         var cells = amountCells(r.amount);
         return '<tr style="height:21.25pt">' +
           '<td class="num" style="' + bs(12, 12, 12, 18) + '">' + esc(r.m) + '</td>' +
@@ -717,13 +727,13 @@
           '<td class="content" colspan="2" style="' + bs(12, 20, 12, 12) + '">' + esc(r.content) + '</td>' +
           '<td class="num" style="' + bs(12, 20, 12, 20) + '">' + esc(r.count) + '</td>' +
           amountTds(cells) +
-          '<td class="num" style="' + bs(12, 18, 12, 20) + '">' + esc(r.remark) + '</td>' +
+          (idx === 0 ? '<td class="num remark-merged" rowspan="' + remarkSpan + '" style="' + bs(12, 18, 12, 20) + '">' + esc(remark) + '</td>' : '') +
         '</tr>';
       }).join('');
       var totalRow = '<tr style="height:29.6pt">' +
         '<td class="daxie" colspan="5" style="' + bs(12, 20, 12, 18) + '">合计人民币（大写）' + esc(daxie) + '</td>' +
         amountTds(totalCells) +
-        '<td class="num" style="' + bs(12, 18, 12, 20) + '"></td>' +
+        (chunk.length === 0 ? '<td class="num" style="' + bs(12, 18, 12, 20) + '"></td>' : '') +
       '</tr>';
       var signRow = '<tr style="height:23.35pt">' +
         '<td class="signlabel" colspan="3" style="' + bs(12, 12, 20, 18) + '">主管意见</td>' +
@@ -835,6 +845,26 @@
     t.textContent = text;
     if (text && (/^\s/.test(text) || /\s$/.test(text))) t.setAttributeNS(NS_XML, 'xml:space', 'preserve');
   }
+  function setVMerge(tc, mode) {
+    var pr = directChildren(tc, 'tcPr')[0];
+    if (!pr) return;
+    var existing = directChildren(pr, 'vMerge')[0];
+    if (existing) {
+      if (mode === 'restart') existing.setAttributeNS(NS_W, 'w:val', 'restart');
+      else existing.removeAttributeNS(NS_W, 'w:val');
+      return;
+    }
+    var vm = tc.ownerDocument.createElementNS(NS_W, 'w:vMerge');
+    if (mode === 'restart') vm.setAttributeNS(NS_W, 'w:val', 'restart');
+    // OOXML 顺序：vMerge 需位于 tcBorders 等节点之前
+    var after = { tcBorders: 1, shd: 1, noWrap: 1, tcMar: 1, textDirection: 1, tcFitText: 1, vAlign: 1, hideMark: 1 };
+    var ref = null;
+    for (var i = 0; i < pr.childNodes.length; i++) {
+      var n = pr.childNodes[i];
+      if (n.nodeType === 1 && after[n.localName]) { ref = n; break; }
+    }
+    if (ref) pr.insertBefore(vm, ref); else pr.appendChild(vm);
+  }
   function stripW14Attrs(el) {
     var nodes = [el].concat(Array.prototype.slice.call(el.getElementsByTagName('*')));
     nodes.forEach(function (n) {
@@ -861,7 +891,8 @@
     var proto = trs[2], totalRow = trs[3];
 
     var rows = state.rows.length ? state.rows : [blankRow()];
-    rows.forEach(function (row) {
+    var remarkText = state.remark || '';
+    rows.forEach(function (row, idx) {
       var clone = proto.cloneNode(true);
       stripW14Attrs(clone);
       var cells = directChildren(clone, 'tc');
@@ -872,7 +903,9 @@
         setCellText(cells[3], row.count == null ? '' : row.count);
         var digits = amountCells(row.amount);
         for (var k = 0; k < 9; k++) setCellText(cells[4 + k], digits[k]);
-        setCellText(cells[13], row.remark || '');
+        // 备注列：整个明细区 + 合计行合并为一格，由用户填写
+        setCellText(cells[13], idx === 0 ? remarkText : '');
+        setVMerge(cells[13], idx === 0 ? 'restart' : 'continue');
       }
       tbl.insertBefore(clone, totalRow);
     });
@@ -884,6 +917,8 @@
     for (var ti = 0; ti < 9; ti++) {
       if (tcells[1 + ti]) setCellText(tcells[1 + ti], totalDigits[ti]);
     }
+    // 合计行的备注格继续沿用上方的纵向合并
+    setVMerge(tcells[tcells.length - 1], 'continue');
 
     var map = {
       Y: $('fYear').value || '', M: $('fMonth').value || '', D: $('fDay').value || '',
@@ -971,7 +1006,7 @@
         var raw = await recognizeFile(f);
         f.raw = raw;
         var p = parseInvoice(raw);
-        f.date = p.date || f.date; f.amount = p.amount; f.content = p.content; f.remark = p.remark;
+        f.date = p.date || f.date; f.amount = p.amount; f.content = p.content;
         f.status = '完成';
       } catch (e) {
         f.status = '失败：' + (e && e.message ? e.message : e);
@@ -997,22 +1032,33 @@
       return {
         m: (f.date && f.date.m) || '', d: (f.date && f.date.d) || '',
         content: f.content || '', count: '1', amount: normalizeAmount(f.amount),
-        remark: f.remark || '', thumb: f.thumb || ''
+        thumb: f.thumb || ''
       };
     });
-    var first = picked.find(function (f) { return f.date && f.date.y; });
-    if (first) {
-      $('fYear').value = first.date.y; $('fMonth').value = first.date.m; $('fDay').value = first.date.d;
+    // 报销单日期取所选发票中最新的开票日期
+    var latest = null, latestKey = '';
+    picked.forEach(function (f) {
+      if (!f.date) return;
+      var y = String(f.date.y || '').replace(/\D/g, '');
+      var mo = String(f.date.m || '').replace(/\D/g, '');
+      var da = String(f.date.d || '').replace(/\D/g, '');
+      if (y.length !== 4 || !mo || !da) return;
+      mo = pad2(Number(mo)); da = pad2(Number(da));
+      var key = y + mo + da;
+      if (!latest || key > latestKey) { latest = { y: y, m: mo, d: da }; latestKey = key; }
+    });
+    if (latest) {
+      $('fYear').value = latest.y; $('fMonth').value = latest.m; $('fDay').value = latest.d;
     } else {
       var t = todayParts(); $('fYear').value = t.y; $('fMonth').value = t.m; $('fDay').value = t.d;
     }
     renderRows(); renderThumbs();
-    showMsg('已生成 ' + state.rows.length + ' 行明细，可直接修改任意单元格。');
+    showMsg('已生成 ' + state.rows.length + ' 行明细，可直接修改任意单元格；报销单日期已取最新发票日期。');
   });
 
   $('addRowBtn').addEventListener('click', function () { state.rows.push(blankRow()); renderRows(); });
   $('clearRowsBtn').addEventListener('click', function () {
-    state.rows = [blankRow()]; renderRows(); renderThumbs(); showMsg('');
+    state.rows = [blankRow()]; state.remark = ''; renderRows(); renderThumbs(); showMsg('');
   });
   $('exportPdfBtn').addEventListener('click', exportPdf);
   $('exportDocxBtn').addEventListener('click', exportDocx);
