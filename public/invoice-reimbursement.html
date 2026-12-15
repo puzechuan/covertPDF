@@ -363,11 +363,8 @@
     return list.length ? Math.max.apply(null, list) : null;
   }
   function parseRailContent(t) {
-    // 铁路电子客票（高铁/动车票）：没有货物明细行，按“出发站 到达站”生成报销内容
+    // 铁路电子客票（高铁/动车票）：没有货物明细行，报销内容统一记为「差旅-高铁票」
     if (!/铁路电子客票|中国铁路|12306|电子客票号/.test(t)) return '';
-    var m = t.match(/(?:^|[^\u4e00-\u9fa5])([\u4e00-\u9fa5]{2,6}?)站\s*([\u4e00-\u9fa5]{2,6}?)站/);
-    if (!m) m = t.match(/([\u4e00-\u9fa5]{2,6}?)站([\u4e00-\u9fa5]{2,6}?)站/);
-    if (m) return '差旅-高铁票（' + m[1] + '至' + m[2] + '）';
     return '差旅-高铁票';
   }
   function parseItemNames(t) {
