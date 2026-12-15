@@ -112,24 +112,39 @@
   }
   .notice.err { background: #fef2f2; color: var(--err); }
 
-  /* 打印/导出用的离屏画布：布局必须显式，html2canvas 才能正确取色 */
+  /* 打印/导出用：严格按报销单模板还原（A4 595.3×841.9pt，边距 左63/上71.55/右18.3pt） */
   #printHost { position: fixed; left: -10000px; top: 0; }
   #printHost .print-page {
-    width: 794px; min-height: 1123px; background: #fff; padding: 95px 24px 38px 84px;
-    color: #000; font-family: "SimSun", "Songti SC", serif;
+    position: relative; width: 595.3pt; height: 841.9pt; box-sizing: border-box;
+    overflow: hidden; background: #fff; color: #000;
+    padding: 71.55pt 18.3pt 0 63pt;
+    font-family: "SimSun", "宋体", "Songti SC", serif; line-height: 1.2;
   }
-  #printHost .pt { text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 10px; margin-bottom: 10px; }
-  #printHost .pd { text-align: center; font-size: 15px; margin-bottom: 14px; }
-  #printHost table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
-  #printHost th, #printHost td { border: 1px solid #000; padding: 4px 2px; height: 26px; text-align: center; vertical-align: middle; word-break: break-all; }
-  #printHost .daxie { text-align: left; padding-left: 6px; }
-  #printHost .signrow td { height: 34px; text-align: left; padding-left: 6px; }
-  #printHost .foot { font-size: 13px; margin-top: 6px; letter-spacing: 1px; }
-  #printHost .paste { margin-top: 10px; }
-  #printHost .paste td { height: 240px; text-align: center; vertical-align: middle; font-size: 14px; }
-  #printHost .paste img { max-width: 120px; max-height: 150px; margin: 3px; }
-  #printHost .page-mark { text-align: right; font-size: 11px; margin-top: 6px; }
-
+  #printHost .print-page * { box-sizing: border-box; }
+  #printHost .t-spacer { height: 17.4pt; }
+  #printHost .t-title { margin-left: 161.7pt; font-size: 18pt; font-weight: 700; white-space: pre; line-height: 17.5pt; }
+  #printHost .t-rule { margin-left: 87.55pt; width: 236.35pt; height: 3.3pt; border-top: 1pt solid #000; border-bottom: 1pt solid #000; }
+  #printHost .t-date { margin-left: 233.2pt; margin-top: 1.85pt; font-size: 9pt; line-height: 10pt; white-space: pre; }
+  #printHost .t-date .b { font-weight: 700; }
+  #printHost .t-gap1 { height: 2pt; }
+  #printHost table.sheet-tbl { width: 475.7pt; margin-left: 1.1pt; border-collapse: collapse; table-layout: fixed; }
+  #printHost table.sheet-tbl td { padding: 0; text-align: center; vertical-align: middle; overflow: hidden; word-break: break-all; line-height: 1.15; }
+  #printHost table.sheet-tbl thead td { font-size: 9pt; font-weight: 700; }
+  #printHost table.sheet-tbl td.num { font-family: Arial, "SimSun", "宋体", sans-serif; font-size: 10.5pt; }
+  #printHost table.sheet-tbl td.content { text-align: left; padding-left: 1pt; font-size: 9pt; }
+  #printHost table.sheet-tbl td.daxie { text-align: left; padding-left: 17.5pt; font-size: 9pt; font-weight: 700; }
+  #printHost table.sheet-tbl td.signlabel { font-size: 9pt; font-weight: 700; }
+  #printHost .t-check { margin-left: 59.35pt; margin-top: 1.6pt; font-size: 9pt; white-space: pre; line-height: 10pt; }
+  #printHost .t-check .b { font-weight: 700; }
+  #printHost .t-attach { position: absolute; left: 548.15pt; top: 180.25pt; width: 12.45pt; height: 78.7pt;
+    display: flex; flex-direction: column; align-items: center;
+    font-size: 9pt; font-weight: 700; line-height: 1; }
+  #printHost .t-attach .bottom { margin-top: auto; }
+  #printHost .t-paste-gap { height: 140.5pt; }
+  #printHost table.sheet-paste { width: 475.7pt; margin-left: 1.1pt; border-collapse: collapse; table-layout: fixed;
+    border: 2.25pt solid #000; border-top-width: 2.5pt; }
+  #printHost table.sheet-paste td { height: 242.85pt; vertical-align: top; text-align: left; padding: 22pt 0 0 124.45pt;
+    font-size: 9pt; font-weight: 700; }
   @media print {
     body > *:not(#printHost) { display: none !important; }
     #printHost { position: static; display: block; }
@@ -170,7 +185,7 @@
 
   <section class="panel">
     <h2>2. 生成并修改报销单</h2>
-    <p class="hint">识别结果仅作参考，请逐项核对；表格中所有内容都可以直接改，也能手动增删行。</p>
+    <p class="hint">识别结果仅作参考，请逐项核对；表格中所有内容都可以直接改，也能手动增删行。导出 PDF / Word 与打印均严格按报销单模板版式生成。</p>
     <div class="toolbar" style="margin:0 0 12px">
       <button class="btn" id="generateBtn" disabled>生成报销单</button>
       <button class="btn ghost sm" id="addRowBtn">+ 添加一行</button>
@@ -193,7 +208,7 @@
         <col style="width:11%"><col style="width:19%"><col style="width:12%"><col style="width:4%">
       </colgroup>
       <thead>
-        <tr><th>月</th><th>日</th><th>报销内容</th><th>据数(张)</th><th>金额(元)</th><th>备注</th><th></th></tr>
+        <tr><th>月</th><th>日</th><th>报销内容</th><th>据数<br>单张</th><th>金额(元)</th><th>备注</th><th></th></tr>
       </thead>
       <tbody id="sheetBody"></tbody>
       <tfoot>
@@ -203,7 +218,7 @@
           <td colspan="2"></td>
         </tr>
         <tr class="sign">
-          <td colspan="7">主管意见：________________　出纳：________________　报销人签章：________________</td>
+          <td colspan="7">主管意见：________________　报销人签章：________________　复核：________　出纳：________　制表：________</td>
         </tr>
       </tfoot>
     </table>
@@ -221,9 +236,9 @@
 <div id="printHost"></div>
 
 <script src="/vendor/pdf.min.js"></script>
+<script src="/vendor/jszip.min.js"></script>
 <script src="/vendor/html2canvas.min.js"></script>
 <script src="/vendor/pdf-lib.min.js"></script>
-<script src="/vendor/docx/index.umd.js"></script>
 <script src="/vendor/tesseract/tesseract.min.js"></script>
 <script>
 (function () {
@@ -284,7 +299,7 @@
     if (jiao === '0' && fen === '0') return result + '整';
     if (jiao !== '0') result += DIGITS[Number(jiao)] + '角';
     else if (fen !== '0') result += '零';
-    result += (fen !== '0' ? DIGITS[Number(fen)] + '分' : '整');
+    if (fen !== '0') result += DIGITS[Number(fen)] + '分';
     return result;
   }
   function normalizeAmount(v) {
@@ -574,6 +589,7 @@
         tr.querySelector(p[0]).addEventListener('input', function (e) {
           row[p[1]] = e.target.value;
           if (p[1] === 'amount') renderTotals();
+          syncButtons();
         });
       });
       tr.querySelector('.del').addEventListener('click', function () {
@@ -639,20 +655,30 @@
     renderFiles(); syncButtons();
   }
 
-  /* ---------- 导出用打印页 ---------- */
-  function dateText() {
-    return ($('fYear').value || '    ') + '年 ' + ($('fMonth').value || '  ') + '月 ' + ($('fDay').value || '  ') + '日';
-  }
+  /* ---------- 导出用打印页：按模板精确尺寸还原（twips/20=pt，边框 sz/8=pt） ---------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
-  function digitsRow(cells, cls) {
-    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+  // 模板列宽（twips）：月 日 内容(2列) 据数 金额9列 备注
+  var TPL_COLS_TW = [437, 492, 821, 3225, 836, 313, 313, 313, 313, 313, 313, 313, 313, 313, 886];
+  // 金额 9 格各自的边框（上 右 下 左，单位 1/8pt）
+  var AMOUNT_BORDERS = [
+    [12, 20, 12, 20], [12, 12, 12, 20], [12, 12, 12, 12], [12, 20, 12, 12], [12, 12, 12, 20],
+    [12, 12, 12, 12], [12, 20, 12, 12], [12, 12, 12, 20], [12, 20, 12, 12]
+  ];
+  function bs(t, r, b, l) {
+    return 'border-style:solid;border-color:#000;border-width:' + (t / 8) + 'pt ' + (r / 8) + 'pt ' + (b / 8) + 'pt ' + (l / 8) + 'pt;';
+  }
+  function amountTds(cells) {
+    return cells.map(function (c, i) {
+      var b = AMOUNT_BORDERS[i];
+      return '<td class="num" style="' + bs(b[0], b[1], b[2], b[3]) + '">' + esc(c) + '</td>';
+    }).join('');
   }
   function buildPrintPages() {
-    var perPage = 13;
+    var perPage = 8;
     var chunks = [];
     for (var i = 0; i < state.rows.length; i += perPage) chunks.push(state.rows.slice(i, i + perPage));
     if (!chunks.length) chunks = [[]];
@@ -660,36 +686,63 @@
     var daxie = amountChinese(total);
     var totalCells = amountCells(total);
     var person = $('fPerson').value || '';
-    var withPaste = true;
-    return chunks.map(function (chunk, pi) {
-      var head =
-        (pi === 0 ? '<div class="pt">报 销 单</div><div class="pd">' + esc(dateText()) + '</div>' :
-                    '<div class="pt" style="font-size:18px">报 销 单（续）</div>') +
-        '<table><colgroup>' +
-        '<col style="width:5%"><col style="width:5%"><col style="width:31%"><col style="width:8%">' +
-        '<col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%">' +
-        '<col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%"><col style="width:3.6%">' +
-        '<col style="width:16%"></colgroup>' +
-        '<tr><td colspan="2" rowspan="2">发生日期</td><td colspan="2" rowspan="2">报销内容</td><td rowspan="2">据数<br>单张</td><td colspan="9">金额</td><td rowspan="2">备注</td></tr>' +
-        '<tr>' + ['百','十','万','千','百','十','元','角','分'].map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr>';
+    var year = $('fYear').value || '    ';
+    var month = $('fMonth').value || '  ';
+    var day = $('fDay').value || '  ';
+    var colgroup = '<colgroup>' + TPL_COLS_TW.map(function (w) {
+      return '<col style="width:' + (w / 20) + 'pt">';
+    }).join('') + '</colgroup>';
+    var headRows =
+      '<tr style="height:22.7pt">' +
+        '<td colspan="2" style="' + bs(18, 12, 12, 18) + '">发生日期</td>' +
+        '<td colspan="2" rowspan="2" style="' + bs(18, 20, 0, 12) + '">报销内容</td>' +
+        '<td rowspan="2" style="' + bs(18, 20, 0, 20) + '">据数<br>单张</td>' +
+        '<td colspan="9" style="' + bs(18, 20, 12, 20) + '">金额</td>' +
+        '<td rowspan="2" style="' + bs(18, 18, 0, 20) + '">备注</td>' +
+      '</tr>' +
+      '<tr style="height:15.05pt">' +
+        '<td style="' + bs(12, 12, 12, 18) + '">月</td>' +
+        '<td style="' + bs(12, 12, 12, 12) + '">日</td>' +
+        ['百','十','万','千','百','十','元','角','分'].map(function (x, i) {
+          var b = AMOUNT_BORDERS[i];
+          return '<td style="' + bs(b[0], b[1], b[2], b[3]) + '">' + x + '</td>';
+        }).join('') +
+      '</tr>';
+    return chunks.map(function (chunk) {
       var lines = chunk.map(function (r) {
         var cells = amountCells(r.amount);
-        return '<tr><td>' + esc(r.m) + '</td><td>' + esc(r.d) + '</td><td colspan="2">' + esc(r.content) + '</td><td>' + esc(r.count) + '</td>' +
-          cells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td>' + esc(r.remark) + '</td></tr>';
+        return '<tr style="height:21.25pt">' +
+          '<td class="num" style="' + bs(12, 12, 12, 18) + '">' + esc(r.m) + '</td>' +
+          '<td class="num" style="' + bs(12, 12, 12, 12) + '">' + esc(r.d) + '</td>' +
+          '<td class="content" colspan="2" style="' + bs(12, 20, 12, 12) + '">' + esc(r.content) + '</td>' +
+          '<td class="num" style="' + bs(12, 20, 12, 20) + '">' + esc(r.count) + '</td>' +
+          amountTds(cells) +
+          '<td class="num" style="' + bs(12, 18, 12, 20) + '">' + esc(r.remark) + '</td>' +
+        '</tr>';
       }).join('');
-      var last = (pi === chunks.length - 1);
-      var totalRow = '<tr><td colspan="5" class="daxie">合计人民币（大写）' + esc(daxie) + '</td>' +
-        totalCells.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td></td></tr>';
-      var signRow =
-        '<tr class="signrow"><td colspan="3">主管意见</td><td colspan="2"></td><td colspan="9">报销人签章</td><td>' + esc(person) + '</td></tr>';
-      var paste = withPaste && last ?
-        '<div class="foot">复核　　　　　　　　　　出纳　　　　　　　　　　制表</div>' +
-        '<table class="paste"><tr><td>发票粘贴处<br>' +
-        state.rows.filter(function (r) { return r.thumb; }).map(function (r) {
-          return '<img src="' + r.thumb + '" alt="发票">';
-        }).join('') + '</td></tr></table>' : '';
-      return '<div class="print-page">' + head + lines + totalRow + signRow + '</table>' + paste +
-        (chunks.length > 1 ? '<div class="page-mark">第 ' + (pi + 1) + ' / ' + chunks.length + ' 页</div>' : '') + '</div>';
+      var totalRow = '<tr style="height:29.6pt">' +
+        '<td class="daxie" colspan="5" style="' + bs(12, 20, 12, 18) + '">合计人民币（大写）' + esc(daxie) + '</td>' +
+        amountTds(totalCells) +
+        '<td class="num" style="' + bs(12, 18, 12, 20) + '"></td>' +
+      '</tr>';
+      var signRow = '<tr style="height:23.35pt">' +
+        '<td class="signlabel" colspan="3" style="' + bs(12, 12, 20, 18) + '">主管意见</td>' +
+        '<td colspan="2" style="' + bs(12, 20, 20, 12) + '"></td>' +
+        '<td class="signlabel" colspan="9" style="' + bs(12, 20, 20, 20) + '">报销人签章</td>' +
+        '<td class="num" style="' + bs(12, 18, 20, 20) + '">' + esc(person) + '</td>' +
+      '</tr>';
+      return '<div class="print-page">' +
+        '<div class="t-spacer"></div>' +
+        '<div class="t-title">报  销  单</div>' +
+        '<div class="t-rule"></div>' +
+        '<div class="t-date"><span class="b">' + esc(year) + '</span><span class="b">年</span>  <span>' + esc(month) + '</span>  <span class="b">月</span>  <span>' + esc(day) + '</span> <span class="b">日</span></div>' +
+        '<div class="t-gap1"></div>' +
+        '<table class="sheet-tbl">' + colgroup + '<thead>' + headRows + '</thead><tbody>' + lines + totalRow + signRow + '</tbody></table>' +
+        '<div class="t-check"><span class="b">复核</span>                                        <span class="b">出纳</span>                      <span class="b">制表</span></div>' +
+        '<div class="t-attach"><span>附</span><span>件</span><span class="bottom">张</span></div>' +
+        '<div class="t-paste-gap"></div>' +
+        '<table class="sheet-paste"><tr><td>发票粘贴处</td></tr></table>' +
+      '</div>';
     }).join('');
   }
 
@@ -747,94 +800,134 @@
     }
   }
 
+  /* ---------- Word：直接以模板 docx 为底稿填充 XML，格式与模板完全一致 ---------- */
+  var NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  var NS_W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+  var NS_XML = 'http://www.w3.org/XML/1998/namespace';
+  var templatePromise = null;
+
+  function loadTemplateBuffer() {
+    if (!templatePromise) {
+      templatePromise = fetch('/templates/reimbursement-template.docx', { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('报销单模板加载失败（' + r.status + '）');
+        return r.arrayBuffer();
+      }).catch(function (e) { templatePromise = null; throw e; });
+    }
+    return templatePromise;
+  }
+  function directChildren(el, local) {
+    var out = [];
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var n = el.childNodes[i];
+      if (n.nodeType === 1 && n.localName === local) out.push(n);
+    }
+    return out;
+  }
+  function setCellText(tc, text) {
+    var t = tc.getElementsByTagNameNS(NS_W, 't')[0];
+    if (!t) {
+      var p = tc.getElementsByTagNameNS(NS_W, 'p')[0];
+      var r = p.ownerDocument.createElementNS(NS_W, 'w:r');
+      t = p.ownerDocument.createElementNS(NS_W, 'w:t');
+      r.appendChild(t); p.appendChild(r);
+    }
+    text = text == null ? '' : String(text);
+    t.textContent = text;
+    if (text && (/^\s/.test(text) || /\s$/.test(text))) t.setAttributeNS(NS_XML, 'xml:space', 'preserve');
+  }
+  function stripW14Attrs(el) {
+    var nodes = [el].concat(Array.prototype.slice.call(el.getElementsByTagName('*')));
+    nodes.forEach(function (n) {
+      if (!n.attributes) return;
+      for (var j = n.attributes.length - 1; j >= 0; j--) {
+        if (n.attributes[j].namespaceURI === NS_W14) n.removeAttributeNode(n.attributes[j]);
+      }
+    });
+  }
+
+  async function buildFilledDocxBlob() {
+    if (!window.JSZip) throw new Error('Word 模板组件未加载，请刷新页面');
+    var tplBuf = await loadTemplateBuffer();
+    var zip = await JSZip.loadAsync(tplBuf);
+    var entry = zip.file('word/document.xml');
+    if (!entry) throw new Error('模板缺少 word/document.xml');
+    var xmlStr = await entry.async('string');
+    var doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('报销单模板解析失败');
+    var tbl = doc.getElementsByTagNameNS(NS_W, 'tbl')[0];
+    if (!tbl) throw new Error('模板中找不到报销单表格');
+    var trs = directChildren(tbl, 'tr');
+    if (trs.length < 5) throw new Error('模板表格结构异常');
+    var proto = trs[2], totalRow = trs[3];
+
+    var rows = state.rows.length ? state.rows : [blankRow()];
+    rows.forEach(function (row) {
+      var clone = proto.cloneNode(true);
+      stripW14Attrs(clone);
+      var cells = directChildren(clone, 'tc');
+      if (cells.length >= 14) {
+        setCellText(cells[0], row.m || '');
+        setCellText(cells[1], row.d || '');
+        setCellText(cells[2], row.content || '');
+        setCellText(cells[3], row.count == null ? '' : row.count);
+        var digits = amountCells(row.amount);
+        for (var k = 0; k < 9; k++) setCellText(cells[4 + k], digits[k]);
+        setCellText(cells[13], row.remark || '');
+      }
+      tbl.insertBefore(clone, totalRow);
+    });
+    tbl.removeChild(proto);
+
+    var total = (totalCents() / 100).toFixed(2);
+    var totalDigits = amountCells(total);
+    var tcells = directChildren(totalRow, 'tc');
+    for (var ti = 0; ti < 9; ti++) {
+      if (tcells[1 + ti]) setCellText(tcells[1 + ti], totalDigits[ti]);
+    }
+
+    var map = {
+      Y: $('fYear').value || '', M: $('fMonth').value || '', D: $('fDay').value || '',
+      DAXIE: amountChinese(total), NAME: $('fPerson').value || ''
+    };
+    var ts = doc.getElementsByTagNameNS(NS_W, 't');
+    for (var i = 0; i < ts.length; i++) {
+      var s = ts[i].textContent || '';
+      if (s.indexOf('{{') === -1) continue;
+      ts[i].textContent = s.replace(/\{\{(Y|M|D|DAXIE|NAME)\}\}/g, function (m, k) { return map[k]; });
+    }
+
+    // XMLSerializer 会省略未被元素使用的 xmlns 声明，把 mc:Ignorable 中已无声明的前缀去掉，避免 Word 报文件损坏
+    var NS_MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+    var rootEl = doc.documentElement;
+    var ign = rootEl.getAttributeNS(NS_MC, 'Ignorable');
+    if (ign) {
+      var declared = {};
+      for (var ai = 0; ai < rootEl.attributes.length; ai++) {
+        var an = rootEl.attributes[ai].name || '';
+        if (an.indexOf('xmlns:') === 0) declared[an.slice(6)] = true;
+      }
+      var kept = ign.split(/\s+/).filter(function (p) { return p && declared[p]; });
+      if (kept.length) rootEl.setAttributeNS(NS_MC, 'mc:Ignorable', kept.join(' '));
+      else rootEl.removeAttributeNS(NS_MC, 'Ignorable');
+    }
+
+    var out = new XMLSerializer().serializeToString(doc);
+    if (out.indexOf('<?xml') !== 0) out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + out;
+    zip.file('word/document.xml', out);
+    return await zip.generateAsync({
+      type: 'blob',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    });
+  }
+
   async function exportDocx() {
     showMsg('');
     var btn = $('exportDocxBtn'); btn.disabled = true;
     try {
-      if (!window.docx) throw new Error('Word 生成组件未加载，请刷新页面');
-      var d = window.docx;
-      var widths = [0.77,0.87,1.45,5.69,1.47,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,0.55,1.56];
-      var sum = widths.reduce(function (a, b) { return a + b; }, 0);
-      var w = widths.map(function (x) { return Math.round(x / sum * 10290); });
-      function span(a, b) { var s = 0; for (var i = a; i < b; i++) s += w[i]; return s; }
-      function para(text, opts) {
-        opts = opts || {};
-        return new d.Paragraph({
-          alignment: opts.align || d.AlignmentType.CENTER,
-          spacing: { before: 20, after: 20 },
-          children: [new d.TextRun({ text: String(text == null ? '' : text), size: opts.size || 21, bold: !!opts.bold, font: 'SimSun' })]
-        });
-      }
-      function cell(paras, opts) {
-        opts = opts || {};
-        var o = {
-          children: Array.isArray(paras) ? paras : [para(paras)],
-          columnSpan: opts.colSpan || 1,
-          width: { size: opts.width != null ? opts.width : w[0], type: d.WidthType.DXA },
-          verticalAlign: d.VerticalAlign.CENTER,
-          margins: { top: 40, bottom: 40, left: 30, right: 30 }
-        };
-        if (opts.rowSpan) o.rowSpan = opts.rowSpan;
-        return new d.TableCell(o);
-      }
-      var rows = [];
-      rows.push(new d.TableRow({ children: [
-        cell([para('发生日期')], { colSpan: 2, width: span(0,2), rowSpan: 2 }),
-        cell([para('报销内容')], { colSpan: 2, width: span(2,4), rowSpan: 2 }),
-        cell([para('据数'), para('单张')], { width: w[4], rowSpan: 2 }),
-        cell([para('金额')], { colSpan: 9, width: span(5,14) }),
-        cell([para('备注')], { width: w[14], rowSpan: 2 })
-      ] }));
-      rows.push(new d.TableRow({ children: ['百','十','万','千','百','十','元','角','分'].map(function (x, i) {
-        return cell([para(x, { size: 18 })], { width: w[5 + i] });
-      }) }));
-      state.rows.forEach(function (r) {
-        var cells = amountCells(r.amount);
-        rows.push(new d.TableRow({ children: [
-          cell([para(r.m, { size: 18 })], { width: w[0] }),
-          cell([para(r.d, { size: 18 })], { width: w[1] }),
-          cell([para(r.content, { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 2, width: span(2,4) }),
-          cell([para(r.count, { size: 18 })], { width: w[4] })
-        ].concat(cells.map(function (c, i) { return cell([para(c, { size: 18 })], { width: w[5 + i] }); }), [
-          cell([para(r.remark, { size: 18 })], { width: w[14] })
-        ]) }));
-      });
-      var total = (totalCents() / 100).toFixed(2);
-      var tc = amountCells(total);
-      rows.push(new d.TableRow({ children: [
-        cell([para('合计人民币（大写）' + amountChinese(total), { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 5, width: span(0,5) })
-      ].concat(tc.map(function (c, i) { return cell([para(c, { size: 18 })], { width: w[5 + i] }); }), [
-        cell([para('')], { width: w[14] })
-      ]) }));
-      rows.push(new d.TableRow({ children: [
-        cell([para('主管意见', { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 3, width: span(0,3) }),
-        cell([para('')], { colSpan: 2, width: span(3,5) }),
-        cell([para('报销人签章', { size: 20, align: d.AlignmentType.LEFT })], { colSpan: 9, width: span(5,14) }),
-        cell([para($('fPerson').value || '', { size: 20 })], { width: w[14] })
-      ] }));
-      var mainTable = new d.Table({ rows: rows, width: { size: 10290, type: d.WidthType.DXA } });
-      var pasteTable = new d.Table({
-        rows: [new d.TableRow({ height: { value: 4200, rule: d.HeightRule.ATLEAST }, children: [
-          cell([para('发票粘贴处', { size: 28 })], { width: 10290 })
-        ] })],
-        width: { size: 10290, type: d.WidthType.DXA }
-      });
-      var doc = new d.Document({ sections: [{
-        properties: { page: {
-          size: { width: 11906, height: 16838 },
-          margin: { top: 1430, bottom: 400, left: 1260, right: 370 }
-        } },
-        children: [
-          para('报  销  单', { size: 36, bold: true }),
-          para(dateText(), { size: 24 }),
-          mainTable,
-          para('复核　　　　　　　　　　出纳　　　　　　　　　　制表', { size: 21, align: d.AlignmentType.LEFT }),
-          pasteTable
-        ]
-      }] });
-      var blob = await d.Packer.toBlob(doc);
-      var ok = await withSaveDialog(blob, baseName() + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx');
-      if (ok) showMsg('Word 文档已生成，可在 Word 里继续编辑。');
+      var blob = await buildFilledDocxBlob();
+      var ok = await withSaveDialog(blob, baseName() + '.docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.docx');
+      if (ok) showMsg('Word 文档已按模板格式生成，可在 Word 里继续编辑。');
     } catch (e) {
       showMsg('导出失败：' + (e && e.message ? e.message : e), true);
     } finally {

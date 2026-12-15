@@ -90,8 +90,9 @@
 - 上传发票 PDF（电子发票 / 数电票）或 JPG / PNG 截图，可多选、可 `Ctrl+V` 粘贴；文件全程留在浏览器，不上传服务器
 - PDF **优先读取文本层**精确提取字段；扫描件、图片则走**内置 Tesseract.js 中文 OCR**（语言包与 wasm 均在 `public/vendor/tesseract/`，无运行时 CDN 依赖）
 - 自动解析开票日期、项目/服务名称、价税合计金额、销售方等，映射为报销单明细行；每个文件下方都能直接改识别结果，也能勾选是否纳入
-- 报销单表格逐格可编辑，支持手动增删行；自动生成合计与人民币大写（金额拆成「百十万千百十元角分」九格，与原报销单模板一致）
-- 导出两种格式：**PDF**（按 A4 版式栅格化合成，支持多页）与 **Word .docx**（真实表格 + 合并单元格，可在 Word 里继续编辑）；也可直接打印
+- 报销单表格逐格可编辑，支持手动增删行；自动生成合计与人民币大写（金额拆成「百十万千百十元角分」九格）
+- **严格匹配报销单模板**（`public/templates/reimbursement-template.docx`）：Word 导出直接用该 docx 为底稿，在浏览器内通过 JSZip 替换占位符、克隆明细行填充单元格，模板的字体、字号、列宽、行高、边框、合并单元格、双下划线标题、竖排“附件 张”、复核/出纳/制表落款、“发票粘贴处”全部原样保留；PDF 与打印按模板的 twips 尺寸和边框规格逐项还原 A4 版式
+- 导出两种格式：**PDF**（A4 版式栅格化合成，支持多页）与 **Word .docx**（模板原样填充，可在 Word 里继续编辑）；也可直接打印
 - 识别结果仅作参考，OCR 对版式复杂或字迹模糊的发票可能有偏差，请逐项核对后导出
 
 ### 用户系统（Cloudflare D1）
@@ -209,12 +210,13 @@ public/merge-pdf.html        合并页面（内联 CSS/JS）
 public/edit-pdf.html         编辑页面（内联 CSS/JS）
 public/merge-image.html      图片合并页面（内联 CSS/JS，纯浏览器输出 PNG）
 public/invoice-reimbursement.html 发票识别报销单页面（内联 CSS/JS，本地 OCR + PDF/DOCX 导出）
+public/templates/reimbursement-template.docx 报销单空白模板（由用户模板清洗而来，保留全部格式与占位符）
 public/number-to-chinese.html 数字转汉字大写页面（内联 CSS/JS，纯前端）
 public/login.html            登录 / 注册页面
 public/init.html             首次初始化管理员页面（路由 /init）
 public/admin.html            用户管理页面
 public/user-menu.js          首页 / 合并页 / 编辑页 / 图片合并页的右上角用户菜单与改密弹窗
-public/vendor/               pdf.js / pdf-lib / docx-preview / html2canvas / jszip / docx / tesseract.js（含中文语言包）及字体资源（由 npm 包复制，无 CDN 依赖）
+public/vendor/               pdf.js / pdf-lib / docx-preview / html2canvas / jszip / tesseract.js（含中文语言包）及字体资源（由 npm 包复制，无 CDN 依赖）
 init_covertpdf_db.sql        D1 初始化脚本（唯一的建表 SQL）
 public/favicon.svg           SVG 图标
 public/favicon.ico           ICO 图标（16px / 32px）
